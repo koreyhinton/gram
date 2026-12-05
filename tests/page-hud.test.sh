@@ -163,12 +163,13 @@ fn a_mode_change_says_so_for_a_few_seconds() {
     ` ./mode-notice.sh ${v}notice_ `
     let list = drawn();
     assert!(list.contains(&Drawn::Text { text: "0 => Select Mode".to_string() }), "{:?}", list);
-    // at the top right
+    // a bar across the canvas, from the tree panel to the right edge, just
+    // above the hint line (act.svg@e4cea0f)
     match &list[0] {
         Drawn::Rect { rect, color } => {
             assert_eq!(*color, NOTICE_BG);
-            assert_eq!(rect.x + rect.w, 1280.0);
-            assert_eq!(rect.y, 0.0);
+            assert_eq!((rect.x, rect.x + rect.w), (TREE_W, 1280.0));
+            assert_eq!(rect.y + rect.h, 900.0 - 64.0);
         }
         other => panic!("{:?}", other),
     }
@@ -196,12 +197,13 @@ fn a_mode_change_says_so_for_a_few_seconds() {
         assert!(drawn().contains(&Drawn::Text { text: name.to_string() }), "{:?}", drawn());
     }
 
+    // for 1.4 seconds (act.svg@e4cea0f; 3 before)
     let mode = 4u8;
-    let since = MODE_NOTICE_SECS - 0.01;
+    let since = 1.39f64;
     ` ./mode-notice.sh ${v}notice_ `
     assert!(drawn().contains(&Drawn::Text { text: "4 => Rounded Rect Mode".to_string() }));
 
-    let since = MODE_NOTICE_SECS;
+    let since = 1.4f64;
     ` ./mode-notice.sh ${v}notice_ `
     assert_eq!(drawn(), vec![]);
 }

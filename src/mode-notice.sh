@@ -1,7 +1,8 @@
 #!/bin/bash
 
-# mode-notice: the mode just picked, in large type at the top right for a
-# few seconds, in screen space (call it with the default camera).
+# mode-notice: the mode just picked, in a bar across the bottom of the canvas
+# (from the tree panel to the right edge, just above the hint line) for a
+# moment, in screen space (call it with the default camera).
 #
 #   input:  Mode   u8, the mode (0-9)
 #   input:  Since  f64, seconds since the mode was picked
@@ -9,7 +10,8 @@
 # each mode's name: "0 => Select Mode", "1 => Line Mode", "2 => Arrow Mode",
 # "3 => Rect Mode", "4 => Rounded Rect Mode", "5 => Decision Node Mode",
 # "6 => Initial Node Mode", "7 => Final Node Mode", "8 => Fork/Join Node
-# Mode", "9 => Text Mode" (the old notifyTextArr), white on NOTICE_BG, for MODE_NOTICE_SECS.
+# Mode", "9 => Text Mode" (the old notifyTextArr), NOTICE_TEXT on NOTICE_BG,
+# for MODE_NOTICE_SECS.
 
 v=$1
 # maps
@@ -32,10 +34,11 @@ cat << EOF
             9 => "9 => Text Mode".to_string(),
             other => format!("{} => Coming Soon", other),
         };
-        let size = measure_text(&text, None, NOTICE_PX, 1.0);
-        let left = screen_width() - size.width - 24.0;
-        draw_rectangle(left - 12.0, 0.0, size.width + 36.0, NOTICE_PX as f32 + 24.0, NOTICE_BG);
-        draw_text(&text, left, NOTICE_PX as f32 + 4.0, NOTICE_PX as f32, NOTICE_TEXT);
+        // the bar: the text with 6 px around it, above the hint line
+        let bar_h = NOTICE_PX as f32 + 12.0;
+        let top = screen_height() - 64.0 - bar_h;
+        draw_rectangle(TREE_W, top, screen_width() - TREE_W, bar_h, NOTICE_BG);
+        draw_text(&text, TREE_W + 12.0, top + bar_h - 9.0, NOTICE_PX as f32, NOTICE_TEXT);
     }
 
 EOF

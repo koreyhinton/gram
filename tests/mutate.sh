@@ -415,6 +415,11 @@ mutant bug "text pairs carry the stroke change" src/map.sh \
     's/let widens = maps \&\& \${!after}\.tag != "text" \&\& dest\.tag != "text";/let widens = maps;/'
 mutant bug "the mode notice never goes away" src/mode-notice.sh \
     's/    if \${!since} < MODE_NOTICE_SECS {/    if true {/'
+# act.svg@e4cea0f: a bar at the bottom for 1.4 seconds
+mutant bug "the notice stays 3 seconds" src/models.sh \
+    's/^const MODE_NOTICE_SECS: f64 = 1\.4;/const MODE_NOTICE_SECS: f64 = 3.0;/' page_hud
+mutant bug "the notice sits at the top" src/mode-notice.sh \
+    's/        let top = screen_height() - 64\.0 - bar_h;/        let top = 0.0;/'
 mutant bug "every mode says Select Mode" src/mode-notice.sh \
     's/        let text = match \${!mode} {/        let text = match 0u8 {/'
 
