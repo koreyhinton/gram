@@ -848,6 +848,10 @@ copy_repo() {
     # its own package name, so its builds never overwrite the real crate's in
     # the shared target directory (same name, same version, same hashes)
     sed -i 's/^name = "gram"$/name = "gram-mutant"/' "$2/Cargo.toml"
+    # a workspace of its own: it sits inside the repo (target/mutants), so
+    # cargo would otherwise take the repo's Cargo.toml for its workspace, and
+    # that fails to load where src/main.rs isn't generated (CI's shards)
+    printf '\n[workspace]\n' >> "$2/Cargo.toml"
     rm -f "$2/src/"*.sh
     cp "$1/src/"*.sh "$2/src/"
     cp "$1/tests/"*.test.sh "$2/tests/"
