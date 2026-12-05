@@ -222,6 +222,7 @@ fn page(path: &str, dirty: bool, error: Option<&str>) -> Page {
         fitted: false,
         selection: Selection::default(),
         draw_from: None,
+        rect_select: None,
         history: History::default(),
         saved: Doc::default(),
     }

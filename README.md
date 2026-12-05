@@ -50,6 +50,8 @@ With no editor set, `xdg-open` hands the node to your desktop's text editor and 
 | click a folder in the tree | fold or unfold it |
 | **edit** button (the open file's row) | open the page's own file in the editor; gram reloads it on each save |
 | click a node | select it, or deselect it if it's selected; the last one selected (green) is the one Enter edits |
+| drag on the canvas | select every shape inside the rect; with nodes selected already, deselect them |
+| click empty space | deselect all |
 | right-click a node | select every shape in its `<g>` group; right-click again for the group around that one. Enter then edits the clicked node and moves the rest of the group with it |
 | **Enter** | edit the green node in the editor; the change carries over to the other selected nodes |
 | **Esc** | deselect all, or drop a refused edit; while an edit is open in the editor, Esc twice drops it |

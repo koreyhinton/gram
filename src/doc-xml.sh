@@ -22,43 +22,6 @@ v=$1
 
 cat << EOF
 
-    // the start tag, as written if unchanged
-    let ${v}start = |node: &Node| -> String {
-        if let Some(src) = node.src.as_ref()
-            && src.tag == node.tag
-            && src.attrs == node.attrs
-        {
-            return src.start.clone();
-        }
-        let mut tag = format!("<{}", node.tag);
-        for (name, value) in node.attrs.iter() {
-            tag.push_str(&format!(" {}=\"{}\"", name, value));
-        }
-        let empty = match node.src.as_ref() {
-            Some(src) => src.empty,
-            None => node.tag != "text",
-        };
-        tag.push_str(if empty { "/>" } else { ">" });
-        tag
-    };
-    // the text and end tag of a node that isn't <a/>, as written if unchanged
-    let ${v}end = |node: &Node| -> String {
-        match node.src.as_ref() {
-            Some(src) if src.tag == node.tag && src.text == node.text => src.end.clone(),
-            Some(src) if node.tag != "text" => {
-                // a renamed container: its own end tag after its last whitespace
-                let ws = &src.end[..src.end.rfind("</").unwrap_or(0)];
-                format!("{}</{}>", ws, node.tag)
-            }
-            _ => format!("{}</{}>", node.text, node.tag),
-        }
-    };
-    // whether a node has an end tag (children or text)
-    let ${v}open_ended = |node: &Node| match node.src.as_ref() {
-        Some(src) => !src.empty,
-        None => node.tag == "text",
-    };
-
     // an empty <svg/> that has nodes now opens up to hold them
     let ${v}reopened = ${!doc}.head.ends_with("/>") && !${!doc}.nodes.is_empty();
     let mut ${!xml} = if ${!doc}.head.is_empty() {
@@ -82,33 +45,62 @@ cat << EOF
     };
 
     // the nodes in order, each container closed once its children are out
+    // (the pass after the last node closes the ones still open)
     let mut ${v}open: Vec<usize> = vec![];
-    for (i, node) in ${!doc}.nodes.iter().enumerate() {
+    for i in 0..=${!doc}.nodes.len() {
+        let node = ${!doc}.nodes.get(i);
         while let Some(&top) = ${v}open.last()
-            && Some(top) != node.parent
+            && (node.is_none() || Some(top) != node.and_then(|node| node.parent))
         {
-            ${!xml}.push_str(&${v}end(&${!doc}.nodes[top]));
+            // its text and end tag, as written if unchanged
+            let closing = &${!doc}.nodes[top];
+            let end = match closing.src.as_ref() {
+                Some(src) if src.tag == closing.tag && src.text == closing.text => src.end.clone(),
+                Some(src) if closing.tag != "text" => {
+                    // a renamed container: its own end tag after its last whitespace
+                    let ws = &src.end[..src.end.rfind("</").unwrap_or(0)];
+                    format!("{}</{}>", ws, closing.tag)
+                }
+                _ => format!("{}</{}>", closing.text, closing.tag),
+            };
+            ${!xml}.push_str(&end);
             ${v}open.pop();
         }
-        let lead = match node.src.as_ref() {
-            Some(src) => src.lead.clone(),
-            // a new node: the whitespace before the sibling before it
-            None => ${!doc}.nodes[..i]
-                .iter()
-                .rev()
-                .filter(|sibling| sibling.parent == node.parent)
-                .find_map(|sibling| sibling.src.as_ref().map(|src| src.lead.clone()))
-                .filter(|lead| !lead.is_empty() && lead.trim().is_empty())
-                .unwrap_or_else(|| "\n".to_string()),
-        };
-        ${!xml}.push_str(&lead);
-        ${!xml}.push_str(&${v}start(node));
-        if ${v}open_ended(node) {
-            ${v}open.push(i);
+        if let Some(node) = node {
+            let lead = match node.src.as_ref() {
+                Some(src) => src.lead.clone(),
+                // a new node: the whitespace before the sibling before it
+                None => ${!doc}.nodes[..i]
+                    .iter()
+                    .rev()
+                    .filter(|sibling| sibling.parent == node.parent)
+                    .find_map(|sibling| sibling.src.as_ref().map(|src| src.lead.clone()))
+                    .filter(|lead| !lead.is_empty() && lead.trim().is_empty())
+                    .unwrap_or_else(|| "\n".to_string()),
+            };
+            ${!xml}.push_str(&lead);
+            // <a/>, or a node with an end tag (children or text)
+            let empty = match node.src.as_ref() {
+                Some(src) => src.empty,
+                None => node.tag != "text",
+            };
+            // the start tag, as written if unchanged
+            if let Some(src) = node.src.as_ref()
+                && src.tag == node.tag
+                && src.attrs == node.attrs
+            {
+                ${!xml}.push_str(&src.start);
+            } else {
+                ${!xml}.push_str(&format!("<{}", node.tag));
+                for (name, value) in node.attrs.iter() {
+                    ${!xml}.push_str(&format!(" {}=\"{}\"", name, value));
+                }
+                ${!xml}.push_str(if empty { "/>" } else { ">" });
+            }
+            if !empty {
+                ${v}open.push(i);
+            }
         }
-    }
-    while let Some(top) = ${v}open.pop() {
-        ${!xml}.push_str(&${v}end(&${!doc}.nodes[top]));
     }
     ${!xml}.push_str(&${v}tail);
 

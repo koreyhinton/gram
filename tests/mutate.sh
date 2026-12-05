@@ -21,6 +21,9 @@
 # under its own package name (gram-mutant) so it never touches the real
 # crate's test binaries.
 #
+# A mutant runs only the test binaries tests_for maps its files to (see
+# below), and the baseline and the "all" mutants run every one.
+#
 # Usage: tests/mutate.sh [--changed[=<ref>]] [--name <pattern>] [--list]
 #   (no options)      every mutant, then the pairing check: every test must
 #                     kill at least one mutant, or it is reported UNPAIRED and
@@ -81,7 +84,49 @@ MT_KINDS=()
 MT_NAMES=()
 MT_FILES=()
 MT_SEDS=()
-mutant() { MT_KINDS+=("$1"); MT_NAMES+=("$2"); MT_FILES+=("$3"); MT_SEDS+=("$4"); }
+MT_TESTS=()
+mutant() { MT_KINDS+=("$1"); MT_NAMES+=("$2"); MT_FILES+=("$3"); MT_SEDS+=("$4"); MT_TESTS+=("${5:-}"); }
+
+# Which tests run against a mutant. Building every test binary for every
+# mutant is slow (a snippet inlined in many test files recompiles them all,
+# twice: once broken, once put back), so a mutant runs only the test binaries
+# for the files it edits (tests_for below), the smallest ones that catch it.
+# A mutant's optional 5th argument names its test binaries instead, or "all":
+# every test binary. Those are the integration mutants, caught by the
+# happy-path flow tests that play many features together.
+
+# tests_for <file>: the test binaries (tests/<name>.rs) that cover a file
+tests_for() {
+    case "$1" in
+        src/canvas-fit.sh | src/canvas-update.sh) echo canvas ;;
+        docs/examples/pins.svg | src/add-arrow.sh | src/add-line.sh | src/add-node.sh | \
+            src/add-rect.sh | src/add-text.sh | src/models.sh) echo draw ;;
+        src/draw-doc.sh) echo draw_doc ;;
+        src/edit-escape.sh | src/editor-open.sh | src/editor-pick.sh | src/editor-poll.sh | \
+            src/file-watch.sh | src/node-edit-check.sh) echo editor ;;
+        src/draw-grid.sh) echo grid ;;
+        src/select-group.sh | src/transform-note.sh) echo groups ;;
+        src/key-presses.sh) echo keys ;;
+        src/banner.sh | src/draw-hud.sh | src/draw-page.sh | src/draw-rect-select.sh | \
+            src/mode-notice.sh) echo page_hud ;;
+        src/copy-ready.sh | src/doc-xml.sh | src/page-save.sh) echo save ;;
+        src/arrow-delta.sh | src/map.sh | src/rect-select-move.sh | src/rect-select.sh) echo select ;;
+        src/attr-nums.sh) echo svg_load ;;
+        src/history-push.sh | src/history-step.sh | src/select-all.sh) echo undo ;;
+        src/page-error.sh | src/tree-click.sh | src/tree-draw.sh | src/tree-scan.sh | \
+            src/workspace-args.sh) echo workspace ;;
+        src/hit-test.sh | src/node-xml.sh | src/spatial-index.sh) echo draw select ;;
+        src/node-apply.sh) echo save select ;;
+        src/ctrl-keys.sh) echo save undo ;;
+        src/mouse-rects.sh) echo draw select svg_load ;;
+        src/select.sh) echo groups page_hud select ;;
+        src/hud-hints.sh) echo page_hud save undo ;;
+        src/svg-load.sh) echo save select svg_load ;;
+        src/nudge.sh) echo save select undo ;;
+        # a file no mutant had yet: every test, until it gets its own line
+        *) echo all ;;
+    esac
+}
 
 # ---- not implemented: each snippet the tests inline ----
 for snippet in svg-load spatial-index canvas-update canvas-fit draw-grid draw-page \
@@ -89,7 +134,8 @@ for snippet in svg-load spatial-index canvas-update canvas-fit draw-grid draw-pa
     editor-pick editor-open editor-poll file-watch mouse-rects hit-test select node-xml \
     node-apply map banner mode-notice hud-hints key-presses select-group transform-note \
     add-line history-push history-step select-all ctrl-keys add-arrow add-rect edit-escape \
-    node-edit-check add-node add-text arrow-delta nudge doc-xml page-save copy-ready; do
+    node-edit-check add-node add-text arrow-delta nudge doc-xml page-save copy-ready attr-nums \
+    rect-select-move rect-select draw-rect-select; do
     mutant missing "${snippet}.sh not written" "src/${snippet}.sh" '/^cat << EOF$/,/^EOF$/d'
 done
 
@@ -108,9 +154,9 @@ mutant bug "text boxes aren't truncated like parseInt" src/mouse-rects.sh \
     's/min_x = x\.trunc() - 3\.0;/min_x = x - 3.0;/'
 mutant bug "a rect box ignores its stroke" src/mouse-rects.sh \
     's/min_x = x - stroke_w;/min_x = x;/'
-mutant bug "numbers with units are read as 0" src/models.sh \
-    's/    text\[\.\.number_end\]\.parse::<f64>()\.unwrap_or(0\.0)/    text.trim().parse::<f64>().unwrap_or(0.0)/'
-mutant bug "an exponent is ignored" src/models.sh \
+mutant bug "numbers with units are read as 0" src/attr-nums.sh \
+    's/text\[\.\.number_end\]\.parse::<f64>()\.unwrap_or(0\.0)/text.trim().parse::<f64>().unwrap_or(0.0)/'
+mutant bug "an exponent is ignored" src/attr-nums.sh \
     's/number_end = exp_end;/exp_end += 0;/'
 mutant bug "the root's attributes are lost" src/svg-load.sh \
     '/\.root_attrs = attrs;/d'
@@ -260,7 +306,7 @@ mutant bug "the watch never takes a new stamp" src/file-watch.sh \
 mutant bug "a click misses the box's edge" src/hit-test.sh \
     's/\.locate_all_at_point(\[\${!pos}\.x, \${!pos}\.y\])/.locate_all_at_point([${!pos}.x + 0.5, ${!pos}.y + 0.5])/'
 mutant bug "overlaps give the last node, not the first" src/hit-test.sh \
-    's/\.min_by_key(|id| (\${!doc}\.nodes\[\*id\]\.tag != "text", \${v}swimlane(\*id), \*id));/.min_by_key(|id| (${!doc}.nodes[*id].tag != "text", ${v}swimlane(*id), usize::MAX - *id));/'
+    's/(node\.tag != "text", swimlane, \*id)/(node.tag != "text", swimlane, usize::MAX - *id)/'
 mutant bug "a second click doesn't deselect" src/select.sh \
     's/\${!selection}\.ids\.retain(|other| \*other != id);/let _ = id;/'
 mutant bug "a new selection isn't the one being edited" src/select.sh \
@@ -277,8 +323,10 @@ mutant bug "an edit keeps the old tag" src/node-apply.sh \
     '/\${!target}\.tag = \${!edited}\.tag\.clone();/d'
 mutant bug "map ignores y" src/map.sh \
     's/let \${v}dy = \${v}spots\[1\]\.1 - \${v}spots\[0\]\.1;/let ${v}dy = 0.0f64;/'
+# an integration mutant: the happy path from a click to a mapped edit
+# (a_node_edit_round_trip_moves_the_selection_together) catches it too
 mutant bug "map skips polylines" src/map.sh \
-    's/if maps \&\& is_polyline \&\& name == "points" {/if false {/'
+    's/if maps \&\& is_polyline \&\& name == "points" {/if false {/' all
 mutant bug "map ignores stroke-width" src/map.sh \
     's/if widens \&\& name == "stroke-width" {/if false {/'
 mutant bug "a circle's anchor is read as x, y" src/map.sh \
@@ -286,7 +334,7 @@ mutant bug "a circle's anchor is read as x, y" src/map.sh \
 
 # ---- text nodes (step 4) ----
 mutant bug "a label loses the click to its box" src/hit-test.sh \
-    's/\.min_by_key(|id| (\${!doc}\.nodes\[\*id\]\.tag != "text", \${v}swimlane(\*id), \*id));/.min_by_key(|id| (false, ${v}swimlane(*id), *id));/'
+    's/(node\.tag != "text", swimlane, \*id)/(false, swimlane, *id)/'
 mutant bug "a selected text isn't recolored" src/draw-doc.sh \
     's/let colors_it = name == "stroke" || (name == "fill" \&\& node\.tag == "text");/let colors_it = name == "stroke";/'
 mutant bug "node XML drops a text's text" src/node-xml.sh \
@@ -384,7 +432,7 @@ mutant bug "a line follows a line by its start" src/map.sh \
     's/let line_to_line = \${!after}\.tag == "line" \&\& is_line;/let line_to_line = false;/'
 # TDDTEST5 FTR: swimlanes come last in a click
 mutant bug "swimlanes aren't last" src/hit-test.sh \
-    's/(\${!doc}\.nodes\[\*id\]\.tag != "text", \${v}swimlane(\*id), \*id)/(${!doc}.nodes[*id].tag != "text", false \&\& ${v}swimlane(*id), *id)/'
+    's/(node\.tag != "text", swimlane, \*id)/(node.tag != "text", false \&\& swimlane, *id)/'
 mutant bug "every rect is a swimlane" src/hit-test.sh \
     's/node\.tag == "rect" \&\& node\.bounds\.w > SWIMLANE_W \&\& node\.bounds\.h > SWIMLANE_H/node.tag == "rect"/'
 mutant bug "a rect drawn up or left keeps its first click as the corner" src/add-rect.sh \
@@ -396,15 +444,15 @@ mutant bug "a nearly level arrow isn't straightened" src/add-arrow.sh \
     's/            if (\${v}at\.y - start\.y)\.abs() < STRAIGHTEN {/            if false {/'
 mutant bug "arrowhead arms are 10 long" src/models.sh \
     's/^const ARROW_ARM: f32 = 14\.142136;/const ARROW_ARM: f32 = 10.0;/'
-mutant bug "the arrowhead's arms are swapped" src/models.sh \
-    's/    (turn(-45\.0), turn(45\.0))/    (turn(45.0), turn(-45.0))/'
+mutant bug "the arrowhead's arms are swapped" src/add-arrow.sh \
+    's/in \[-45\.0f32, 45\.0\]/in [45.0f32, -45.0]/'
 mutant bug "arrow and rect modes say Coming Soon" src/mode-notice.sh \
     '/            [23] => "[23] => [A-Za-z]* Mode"\.to_string(),/d'
 mutant bug "arrow and rect modes' hints say how to draw a line" src/hud-hints.sh \
     's/        _ if \[1, 2, 3, 4, 8\]\.contains(\&\${!mode}) => format!(/        _ if [1].contains(\&${!mode}) => format!(/'
 # Esc twice drops an open edit
 mutant bug "the first Esc drops the edit" src/edit-escape.sh \
-    's/        if \${v}confirms {/        if true {/'
+    's/    if \${v}confirms {/    if true {/'
 mutant bug "a late second Esc still drops the edit" src/edit-escape.sh \
     's/\${!warned_at}\.is_some_and(|at| \${!now} - at < DROP_CONFIRM_SECS)/${!warned_at}.is_some()/'
 mutant bug "while editing the hints don't say how to drop the edit" src/hud-hints.sh \
@@ -424,14 +472,14 @@ mutant bug "a decision node's diamond is the wrong size" src/models.sh \
     's/^const DECISION_HALF: f32 = 7\.0;/const DECISION_HALF: f32 = 8.0;/'
 # TDDTEST11 FTR
 mutant bug "an initial node is hollow" src/add-node.sh \
-    's/        6 => \${!nodes}\.push(\${v}circle(INITIAL_R, "black")),/        6 => ${!nodes}.push(${v}circle(INITIAL_R, "transparent")),/'
+    's/(INITIAL_R, "black")/(INITIAL_R, "transparent")/'
 # TDDTEST12 FTR
 mutant bug "a final node has no dot" src/add-node.sh \
-    '/            \${!nodes}\.push(\${v}circle(FINAL_DOT_R, "black"));/d'
+    's/(FINAL_DOT_R, "black"), //'
 mutant bug "a final node's ring comes before its dot" src/add-node.sh \
-    's/circle(FINAL_DOT_R, "black")/circle(FINAL_RING_R, "transparent")__SWAP/; s/circle(FINAL_RING_R, "transparent"))/circle(FINAL_DOT_R, "black"))/; s/__SWAP//'
+    's/(FINAL_DOT_R, "black"), (FINAL_RING_R, "transparent")/(FINAL_RING_R, "transparent"), (FINAL_DOT_R, "black")/'
 mutant bug "other modes place a node" src/add-node.sh \
-    's/^        _ => {}$/        _ => ${!nodes}.push(${v}circle(INITIAL_R, "black")),/'
+    's/^        _ => \&\[\],$/        _ => \&[(INITIAL_R, "black")],/'
 # TDDTEST13 FTR
 mutant bug "a fork/join bar is 1 wide" src/add-line.sh \
     's/("stroke-width"\.to_string(), \${!width}\.to_string()),/("stroke-width".to_string(), "1".to_string()),/'
@@ -481,11 +529,11 @@ mutant bug "arrows don't move circles" src/nudge.sh \
 mutant bug "arrows move only a line's start" src/nudge.sh \
     's/            "line" => &\[("x1", true), ("y1", false), ("x2", true), ("y2", false)\],/            "line" => \&[("x1", true), ("y1", false)],/'
 mutant bug "arrows move a polyline only across" src/nudge.sh \
-    's/                        let shift = if i % 2 == 0 { \${v}dx } else { \${v}dy };/                        let shift = if i % 2 == 0 { ${v}dx } else { 0.0 };/'
+    's/let shift = if i % 2 == 0 { \${v}dx } else { \${v}dy };/let shift = if i % 2 == 0 { ${v}dx } else { 0.0 };/'
 mutant bug "arrows don't move text" src/nudge.sh \
     's/            "rect" | "text" => /            "rect" => /'
 mutant bug "arrows move a node's y by the x change" src/nudge.sh \
-    's/                let shift = if is_x { \${v}dx } else { \${v}dy };/                let shift = ${v}dx;/'
+    's/let shift = if is_x { \${v}dx } else { \${v}dy };/let shift = ${v}dx;/'
 mutant bug "the hints don't say the arrows move" src/hud-hints.sh \
     's/, arrows: move//'
 # the Pins and Connectors templates (steps 11 and 12), kept as examples
@@ -527,18 +575,20 @@ mutant bug "a node doesn't remember its text" src/svg-load.sh \
     '/            src\.text = node\.text\.clone();/d'
 mutant bug "unchanged start tags are written fresh" src/doc-xml.sh \
     's/            \&\& src\.attrs == node\.attrs/            \&\& false/'
+# an integration mutant: the happy path from opening a file to saving an
+# edit over it (tdd_19_ctrl_s_saves_the_page) catches it too
 mutant bug "a changed node is written as it was" src/doc-xml.sh \
-    '/            \&\& src\.attrs == node\.attrs/d'
+    '/            \&\& src\.attrs == node\.attrs/d' all
 mutant bug "an edited text keeps its old text" src/doc-xml.sh \
-    's/            Some(src) if src\.tag == node\.tag \&\& src\.text == node\.text => src\.end\.clone(),/            Some(src) if src.tag == node.tag => src.end.clone(),/'
+    's/Some(src) if src\.tag == closing\.tag \&\& src\.text == closing\.text => /Some(src) if src.tag == closing.tag => /'
 mutant bug "a renamed group keeps its old end tag" src/doc-xml.sh \
-    's/                format!("{}<\/{}>", ws, node\.tag)/                src.end.clone()/'
+    's/format!("{}<\/{}>", ws, closing\.tag)/src.end.clone()/'
 mutant bug "the text before a node is dropped" src/doc-xml.sh \
     's/            Some(src) => src\.lead\.clone(),/            Some(src) => String::new(),/'
 mutant bug "groups are flattened" src/doc-xml.sh \
-    's/            \&\& Some(top) != node\.parent/            \&\& true/'
+    's/(node\.is_none() || Some(top) != node\.and_then(|node| node\.parent))/true/'
 mutant bug "a drawn node gets no line of its own" src/doc-xml.sh \
-    's/^        \${!xml}\.push_str(\&lead);$/        if node.src.is_some() { ${!xml}.push_str(\&lead); }/'
+    's/^            \${!xml}\.push_str(\&lead);$/            if node.src.is_some() { ${!xml}.push_str(\&lead); }/'
 mutant bug "an empty <svg/> isn't opened up for new nodes" src/doc-xml.sh \
     's/    let \${v}reopened = .*;/    let ${v}reopened = false;/'
 mutant bug "the end of the file is dropped" src/doc-xml.sh \
@@ -557,6 +607,42 @@ mutant bug "a save that leaves the file as written is applied" src/node-edit-che
     's/            Ok(text) if text != \${!written} => /            Ok(text) => /'
 mutant bug "an unreadable node file is ignored" src/node-edit-check.sh \
     's/            Err(err) => \${!outcome} = NodeEditOutcome::Failed(err\.to_string()),/            Err(_) => {}/'
+
+# ---- rect select (act.svg@4353b84 and @ce35ebe, steps 17 and 18) ----
+# TDDTEST21 FTR
+mutant bug "a rect selects nothing" src/rect-select.sh \
+    's/    if let Some(last) = \${v}last {/    ${v}inside.clear();\n    if let Some(last) = ${v}last {/'
+# TDDTEST22 FTR
+mutant bug "a rect select shows only once it has a size" src/draw-rect-select.sh \
+    's/\.ceil()\.max(1\.0) as usize/.ceil() as usize/'
+# TDDTEST23 FTR
+mutant bug "a rect select doesn't grow with the mouse" src/draw-rect-select.sh \
+    's/vec2(\${!to}\.x, \${!from}\.y),/${!from},/; s/^        \${!to},$/        ${!from},/; s/vec2(\${!from}\.x, \${!to}\.y),/${!from},/'
+# TDDTEST24 FIX
+mutant bug "a click on empty space keeps the selection" src/select.sh \
+    's/    if \${!hit}\.is_none() {/    if false {/'
+# TDDTEST25 FIX
+mutant bug "a rect selects the swimlane around it" src/rect-select.sh \
+    's/\.locate_in_envelope(/.locate_in_envelope_intersecting(/; s/^                let bounds = .*;$/&\n                if bounds.w > SWIMLANE_W { return true; }/'
+# TDDTEST26 FIX
+mutant bug "a press that doesn't move is a drag" src/rect-select-move.sh \
+    's/ > DRAG_PX;/ >= 0.0;/'
+mutant bug "a press is a drag by world distance" src/rect-select-move.sh \
+    's/ \* \${!zoom} > DRAG_PX/ > DRAG_PX/'
+mutant bug "a drag that comes back is a click" src/rect-select-move.sh \
+    's/\${!drag} = \${!drag} || /${!drag} = /'
+mutant bug "a rect works only from its top left corner" src/rect-select.sh \
+    's/let \${v}min = \${!from}\.min(\${!to});/let ${v}min = ${!from};/; s/let \${v}max = \${!from}\.max(\${!to});/let ${v}max = ${!to};/'
+mutant bug "a rect takes a node it only touches" src/rect-select.sh \
+    's/bounds\.x > \${v}min\.x$/bounds.x >= ${v}min.x/; s/bounds\.y > \${v}min\.y$/bounds.y >= ${v}min.y/; s/bounds\.w < \${v}max\.x$/bounds.w <= ${v}max.x/; s/bounds\.h < \${v}max\.y$/bounds.h <= ${v}max.y/'
+mutant bug "a rect edits a line" src/rect-select.sh \
+    's/        \.filter(|id| \["text", "rect", "circle"\]\.contains(.*))$/        .filter(|id| *id < usize::MAX)/'
+mutant bug "a rect with nodes selected selects anyway" src/rect-select.sh \
+    's/= if \${!selection}\.ids\.is_empty() {/= if true {/'
+mutant bug "the hints don't say a drag selects" src/hud-hints.sh \
+    "s/drag: select what's inside, //"
+mutant bug "a node's attributes are dropped at load" src/svg-load.sh \
+    's/^                    Ok(attr) => attrs\.push((/                    Ok(attr) if attr.key.as_ref() == b"id" => {}\n                    Ok(attr) => attrs.push((/'
 
 # ---- <g> groups ----
 mutant bug "a right-click outside any group selects the clicked node" src/select-group.sh \
@@ -601,19 +687,43 @@ copy_repo() {
     [[ -f "$2/src/main.rs" ]] || echo 'fn main() {}' > "$2/src/main.rs"
 }
 
-# run_tests <log>: generate every test into the mutant crate (rewriting a file
-# only if it changed, so cargo skips the rest) and run them all
+# run_tests <log> <tests>: generate the given test binaries' files into the
+# mutant crate (rewriting a file only if it changed, so cargo skips the
+# rest) and run them. <tests> is "all" (every test binary) or test binary
+# names (tests/<name>.rs).
 run_tests() {
-    local f name out
+    local f name out args=()
     for f in "${RN_CRATE}/tests/"*.test.sh; do
         name=$(basename "${f}" .test.sh)
-        out="${RN_CRATE}/tests/${name//-/_}.rs"
+        name="${name//-/_}"
+        if [[ "$2" != all ]] && ! [[ " $2 " == *" ${name} "* ]]; then
+            continue
+        fi
+        out="${RN_CRATE}/tests/${name}.rs"
         "${f}" > "${out}.new" 2>> "$1" || return 3
         if cmp -s "${out}.new" "${out}"; then rm "${out}.new"; else mv "${out}.new" "${out}"; fi
     done
-    (cd "${RN_CRATE}" && cargo test --test '*' --no-run -q) >> "$1" 2>&1 || return 2
-    (cd "${RN_CRATE}" && cargo test --test '*' --no-fail-fast -q) >> "$1" 2>&1 || return 1
+    if [[ "$2" == all ]]; then
+        args=(--test '*')
+    else
+        for name in $2; do args+=(--test "${name}"); done
+    fi
+    (cd "${RN_CRATE}" && cargo test "${args[@]}" --no-run -q) >> "$1" 2>&1 || return 2
+    (cd "${RN_CRATE}" && cargo test "${args[@]}" --no-fail-fast -q) >> "$1" 2>&1 || return 1
     return 0
+}
+
+# mutant_tests <i>: the tests to run against mutant i
+mutant_tests() {
+    local file names=""
+    if [[ -n "${MT_TESTS[$1]}" ]]; then
+        echo "${MT_TESTS[$1]}"
+        return
+    fi
+    for file in ${MT_FILES[$1]}; do
+        names+=" $(tests_for "${file}")"
+    done
+    echo "${names}" | tr ' ' '\n' | grep -v '^$' | sort -u | paste -sd ' '
 }
 
 # ---- which mutants run ----
@@ -664,7 +774,7 @@ if [[ -n "${RN_NAME}" ]]; then
 fi
 if [[ ${RN_LIST} -eq 1 ]]; then
     for i in "${RN_SELECTED[@]}"; do
-        printf '%-8s %s  (%s)\n' "${MT_KINDS[$i]}" "${MT_NAMES[$i]}" "${MT_FILES[$i]}"
+        printf '%-8s %s  (%s: %s)\n' "${MT_KINDS[$i]}" "${MT_NAMES[$i]}" "${MT_FILES[$i]}" "$(mutant_tests "${i}")"
     done
     echo "${#RN_SELECTED[@]} of ${#MT_NAMES[@]} mutants"
     exit 0
@@ -681,7 +791,7 @@ fi
 
 # the real code must pass first, or every mutant would look killed
 copy_repo "${RN_DIR}" "${RN_CRATE}"
-run_tests "${RN_LOGS}/baseline.log"
+run_tests "${RN_LOGS}/baseline.log" all
 if [[ $? -ne 0 ]]; then
     cat "${RN_LOGS}/baseline.log" >&2
     echo "baseline: the unmutated app fails its tests, fix that first" >&2
@@ -709,7 +819,7 @@ for i in "${RN_SELECTED[@]}"; do
         continue
     fi
 
-    run_tests "${log}"
+    run_tests "${log}" "$(mutant_tests "${i}")"
     ec=$?
     # cargo prints "---- <test> stdout ----" before each failing test's output
     killers=$(sed -n 's/^---- \([a-z0-9_]*\) stdout ----$/\1/p' "${log}" | sort -u | paste -sd ',' | sed 's/,/, /g')

@@ -11,7 +11,7 @@
 # The first click sets From. The second appends, at the top level,
 # <polyline points="x1 y1 x2 y2 a1x a1y x2 y2 a2x a2y" stroke="black"
 # fill="transparent" stroke-width="1"/>: the shaft, then the head's two arms
-# (arrow_head) each drawn out from the tip and back. An end within STRAIGHTEN
+# (ARROW_ARM long) each drawn out from the tip and back. An end within STRAIGHTEN
 # of the start on an axis takes the start's value there, so a nearly level
 # or upright arrow comes out exactly so. Clicks are rounded to whole numbers.
 
@@ -34,8 +34,18 @@ cat << EOF
             if (${v}at.y - start.y).abs() < STRAIGHTEN {
                 ${v}at.y = start.y;
             }
-            let (${v}arm1, ${v}arm2) = arrow_head(start, ${v}at);
-            let ${v}points = [start, ${v}at, ${v}arm1, ${v}at, ${v}arm2]
+            // the head's two arms: each ARROW_ARM back along the shaft,
+            // turned 45 degrees to either side, rounded to whole numbers.
+            // The first is the one a downward arrow has on its left.
+            let ${v}shaft = ${v}at - start;
+            let ${v}back = if ${v}shaft.length() == 0.0 { Vec2::ZERO } else { -${v}shaft.normalize() * ARROW_ARM };
+            let mut ${v}arms: Vec<Vec2> = vec![];
+            for degrees in [-45.0f32, 45.0] {
+                let (sin, cos) = degrees.to_radians().sin_cos();
+                let turned = vec2(${v}back.x * cos - ${v}back.y * sin, ${v}back.x * sin + ${v}back.y * cos);
+                ${v}arms.push((${v}at + turned).round() + Vec2::ZERO);
+            }
+            let ${v}points = [start, ${v}at, ${v}arms[0], ${v}at, ${v}arms[1]]
                 .iter()
                 .map(|point| format!("{} {}", point.x, point.y))
                 .collect::<Vec<String>>()

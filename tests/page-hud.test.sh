@@ -39,6 +39,9 @@ export ${v}sel_Selection=selection
 export ${v}sel_Hit=hit
 export ${v}hints_Hints=hints
 export ${v}banner_Text=message
+export ${v}rsdraw_From=from
+export ${v}rsdraw_To=to
+export ${v}rsdraw_Zoom=zoom
 export ${v}notice_Mode=mode
 export ${v}notice_Since=since
 
@@ -203,6 +206,46 @@ fn a_mode_change_says_so_for_a_few_seconds() {
     assert_eq!(drawn(), vec![]);
 }
 
+// ---- act.svg@4353b84: the rect a drag selects with ----
+
+// the box around every dot drawn
+fn dotted_box() -> Rect {
+    let dots: Vec<Rect> = drawn()
+        .iter()
+        .map(|item| match item {
+            Drawn::Rect { rect, color } if *color == RECT_SELECT_COLOR => *rect,
+            other => panic!("{:?}", other),
+        })
+        .collect();
+    assert!(!dots.is_empty(), "nothing drawn");
+    dots.iter().skip(1).fold(dots[0], |all, dot| all.combine_with(*dot))
+}
+
+// TDD TEST 22 - RECTANGULAR SELECTION IS VISIBLE: from the press on
+#[test]
+fn tdd_22_a_rect_select_shows_from_the_press() {
+    let (from, to, zoom) = (vec2(1.0, 1.0), vec2(1.0, 1.0), 2.0f32);
+
+    ` ./draw-rect-select.sh ${v}rsdraw_ `
+
+    // one dot, RECT_SELECT_DOT_PX wide on screen
+    let shown = dotted_box();
+    assert_eq!((shown.w, shown.h), (2.0, 2.0));
+}
+
+// TDD TEST 23 - RECTANGULAR SELECTION UPDATES WITH MOVE: the JS moved the
+// mouse to clientX 1000, clientY 100
+#[test]
+fn tdd_23_a_rect_select_grows_with_the_mouse() {
+    let (from, to, zoom) = (vec2(1.0, 1.0), vec2(1000.0 - 750.0, 100.0 - 88.0), 1.0f32);
+
+    ` ./draw-rect-select.sh ${v}rsdraw_ `
+
+    let shown = dotted_box();
+    assert!(shown.w > 200.0, "{:?}", shown);
+    assert_eq!(shown, Rect::new(-1.0, -1.0, 253.0, 15.0));
+}
+
 #[test]
 fn the_hints_say_how_to_edit_once_something_is_selected() {
     let mode = 0u8;
@@ -227,12 +270,12 @@ fn the_hints_say_how_to_edit_once_something_is_selected() {
 
     let selection = Selection::default();
     ` ./hud-hints.sh ${v}hints_ `
-    assert!(hints.starts_with("click: select"), "{}", hints);
+    assert!(hints.starts_with("click: select, drag: select what's inside"), "{}", hints);
 
     // Enter edits the last one selected: the rect
     let selection = Selection { ids: vec![0, 1], group: None };
     ` ./hud-hints.sh ${v}hints_ `
-    assert_eq!(hints, "Enter: edit the <rect>, arrows: move, click again: deselect, right-click: its group, Esc: deselect all");
+    assert_eq!(hints, "Enter: edit the <rect>, arrows: move, click again: deselect, right-click: its group, Esc or an empty click: deselect all");
 
     // a group: the rest of it moves with the edit, and a right-click climbs
     let selection = Selection { ids: vec![0, 1], group: Some(7) };

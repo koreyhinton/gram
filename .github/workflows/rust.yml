@@ -24,7 +24,7 @@ jobs:
       uses: actions/checkout@v4
       with:
         repository: koreyhinton/orc
-        ref: core/v0.1.0
+        ref: core/v0.2.0
         path: orc
     # the tests stub every macroquad draw and input call, so they need no
     # window or display

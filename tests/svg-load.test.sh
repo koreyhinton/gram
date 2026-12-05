@@ -20,6 +20,9 @@ v=mn_
 # maps
 export ${v}load_Text=svg_text
 export ${v}load_Doc=doc
+export ${v}nums_Nodes=doc.nodes
+export ${v}nums_Nums=nums
+export ${v}rects_Nums=nums
 export ${v}rects_Nodes=doc.nodes
 export ${v}load_Error=error
 
@@ -57,6 +60,7 @@ fn elements_load_in_document_order_with_attributes_in_file_order() {
     let svg_text = SVG_EX;
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
 
     assert_eq!(error, None);
@@ -96,6 +100,7 @@ fn text_and_attribute_values_stay_raw() {
     let svg_text = r#"<svg><text x="1" y="2" id="a&amp;b">A &amp; B &lt;C&gt; &#65;</text></svg>"#;
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
 
     assert_eq!(error, None);
@@ -108,6 +113,7 @@ fn click_boxes_follow_the_old_rules() {
     let svg_text = SVG_EX;
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
 
     assert_eq!(error, None);
@@ -128,6 +134,7 @@ fn a_line_box_is_padded_by_one_either_way() {
     let svg_text = r#"<svg><line x1="50" y1="20" x2="10" y2="20" stroke="black"/></svg>"#;
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
 
     assert_eq!(error, None);
@@ -140,6 +147,7 @@ fn text_coordinates_are_truncated_like_parse_int() {
     let svg_text = r#"<svg><text x="10.9" y="20.9">l</text></svg>"#;
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
 
     assert_eq!(error, None);
@@ -155,6 +163,7 @@ fn numbers_are_read_like_parse_float() {
     let svg_text = r#"<svg><rect x="10px" y=" 20" width="100.5px" height="5e1" stroke-width="1px"/><text x="333.9px" y="134px">a</text><polyline points="1px,2 30px 40"/><rect x="abc" y="-" width="1e" height="+2"/></svg>"#;
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
 
     assert_eq!(error, None);
@@ -196,6 +205,7 @@ fn invalid_xml_is_an_error() {
     let svg_text = r#"<svg><rect x="1" y="2"></line></svg>"#;
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
 
     assert!(error.is_some(), "expected an error, got {:?}", doc);
@@ -206,8 +216,25 @@ fn a_file_without_an_svg_root_is_an_error() {
     let svg_text = r#"<rect x="1" y="2"/>"#;
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
 
     assert_eq!(error, Some("no <svg> root element".to_string()));
+}
+
+// TDD TEST 27 - UPLOADS TEXT: an uploaded file replaced the page; gram reads
+// a page from its file, when it opens and after each save in the editor
+#[test]
+fn tdd_27_an_svg_text_loads_with_the_node_it_adds() {
+    let svg_text = r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="750" height="750" viewBox="0,0,750,750">
+    <circle cx="375" cy="39" r="10" fill="black" stroke="black" stroke-width="1"/>
+    <polyline points="375 52 375 108 365 98 375 108 385 98" stroke="black" fill="transparent" stroke-width="1"/><rect id='test'/>
+</svg>"#;
+
+    ` ./svg-load.sh ${v}load_ `
+
+    assert_eq!(error, None);
+    assert_eq!(doc.nodes.len(), 3);
+    assert_eq!(doc.nodes[2].attrs, vec![("id".to_string(), "test".to_string())]);
 }
 EOF

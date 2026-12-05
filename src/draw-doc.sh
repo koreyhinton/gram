@@ -37,7 +37,7 @@ cat << EOF
     ];
     let mut ${v}ids: Vec<usize> = ${!index}
         .locate_in_envelope_intersecting(rstar::AABB::from_corners(${v}view_min, ${v}view_max))
-        .map(|entry| entry.id)
+        .map(|entry| entry.data)
         .collect();
     // document order: the tree returns them in its own order
     ${v}ids.sort_unstable();

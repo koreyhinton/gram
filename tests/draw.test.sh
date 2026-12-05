@@ -18,7 +18,7 @@
 #       appends <polyline points="x1 y1 x2 y2 a1x a1y x2 y2 a2x a2y"
 #       stroke="black" fill="transparent" stroke-width="1"/>. An end within 11
 #       of the first click on an axis takes the first click's value there
-#       (straight arrows). The head's arms (arrow_head in models.sh) are at 45
+#       (straight arrows). The head's arms are at 45
 #       degrees from the shaft, 10 * sqrt(2) long, rounded to whole numbers.
 #   add-rect.sh  binds Nodes, Pos and From, as add-line.sh. The second click
 #       appends <rect rx="0" ry="0" x y width height stroke="black"
@@ -46,6 +46,9 @@ v=mn_
 export ${v}load_Text=svg_text
 export ${v}load_Doc=doc
 export ${v}load_Error=error
+export ${v}nums_Nodes=doc.nodes
+export ${v}nums_Nums=nums
+export ${v}rects_Nums=nums
 export ${v}rects_Nodes=doc.nodes
 export ${v}index_Doc=doc
 export ${v}index_Index=index
@@ -138,6 +141,7 @@ fn a_drawn_line_can_be_clicked() {
         let pos = vec2(click.0, click.1);
         ` ./add-line.sh ${v}line_ `
     }
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     ` ./spatial-index.sh ${v}index_ `
 
@@ -194,6 +198,7 @@ fn tdd_03_mode_0_can_click_to_select_a_line() {
         let pos = vec2(click.0, click.1);
         ` ./add-line.sh ${v}line_ `
     }
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     ` ./spatial-index.sh ${v}index_ `
     let mut selection = Selection::default();
@@ -223,6 +228,7 @@ fn tdd_05_a_swimlane_loses_the_click_to_a_line_inside_it() {
         let pos = vec2(click.0, click.1);
         ` ./add-line.sh ${v}line_ `
     }
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     ` ./spatial-index.sh ${v}index_ `
     assert_eq!(doc.nodes.len(), 7);
@@ -250,6 +256,7 @@ fn a_rect_that_isnt_a_swimlane_keeps_the_click_in_document_order() {
         let pos = vec2(click.0, click.1);
         ` ./add-line.sh ${v}line_ `
     }
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     ` ./spatial-index.sh ${v}index_ `
 
@@ -451,6 +458,7 @@ fn a_final_nodes_dot_and_ring_can_each_be_clicked() {
     let mode = 7u8;
     let pos = vec2(80.0, 400.0);
     ` ./add-node.sh ${v}node_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     ` ./spatial-index.sh ${v}index_ `
 
@@ -517,6 +525,7 @@ fn the_swim3_example_opens_with_lanes_that_lose_clicks_to_the_header_line() {
     // the old swim3 template (devbox@01c476e), as docs/examples/swim3.svg
     let svg_text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/examples/swim3.svg")).unwrap();
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     ` ./spatial-index.sh ${v}index_ `
     assert_eq!(error, None);

@@ -21,7 +21,10 @@ export ${v}click_EditFile=edit_file
 export ${v}load_Text=svg_text
 export ${v}load_Doc=doc
 export ${v}load_Error=load_error
+export ${v}nums_Nodes=doc.nodes
+export ${v}nums_Nums=nums
 export ${v}rects_Nodes=doc.nodes
+export ${v}rects_Nums=nums
 export ${v}index_Doc=doc
 export ${v}index_Index=index
 
@@ -51,11 +54,18 @@ export ${v}xml_Node=\(\&page.doc.nodes[edit_id]\)
 export ${v}xml_Xml=xml
 export ${v}apply_Edited=\(\&doc.nodes[0]\)
 export ${v}apply_Target=page.doc.nodes[edit_id]
+export ${v}enums_Nodes=[\&before,\&after]
+export ${v}enums_Nums=edit_nums
+export ${v}map_EditNums=edit_nums
+export ${v}map_Nums=nums
 export ${v}map_Before=\(\&before\)
 export ${v}map_After=\(\&after\)
 export ${v}map_Others=\(\&others\)
 export ${v}map_Nodes=page.doc.nodes
+export ${v}pnums_Nodes=page.doc.nodes
+export ${v}pnums_Nums=nums
 export ${v}prects_Nodes=page.doc.nodes
+export ${v}prects_Nums=nums
 export ${v}pindex_Doc=page.doc
 export ${v}pindex_Index=index
 
@@ -69,6 +79,19 @@ export ${v}sel_Hit=hit
 export ${v}group_Doc=page.doc
 export ${v}group_Hit=hit
 export ${v}group_Selection=page.selection
+# a press in select mode: a click, or a drag that selects with a rect
+export ${v}rsmove_From=press.from
+export ${v}rsmove_Pos=mouse_world
+export ${v}rsmove_Zoom=page.canvas.zoom
+export ${v}rsmove_Drag=press.drag
+export ${v}rsel_Doc=page.doc
+export ${v}rsel_Index=page.index
+export ${v}rsel_From=press.from
+export ${v}rsel_To=mouse_world
+export ${v}rsel_Selection=page.selection
+export ${v}rsdraw_From=press.from
+export ${v}rsdraw_To=to
+export ${v}rsdraw_Zoom=page.canvas.zoom
 # a click in line mode
 export ${v}line_Pos=world
 export ${v}line_From=page.draw_from
@@ -91,7 +114,6 @@ export ${v}text_Selection=page.selection
 export ${v}text_Mode=ws.mode
 export ${v}text_Open=open_text
 # Esc while the editor is open
-export ${v}esc_Pressed=esc_pressed
 export ${v}esc_Now=now
 export ${v}esc_WarnedAt=job.warned_at
 export ${v}esc_Drop=drop_edit
@@ -113,6 +135,7 @@ export ${v}nudge_History=page.history
 export ${v}nudge_Doc=page.doc
 export ${v}nudge_Selection=page.selection
 export ${v}nudge_Delta=arrow_delta
+export ${v}nudge_Nums=nums
 # undo: a snapshot before each change, and Ctrl-Z / Ctrl-Y / Ctrl-A
 export ${v}push_History=page.history
 export ${v}push_Doc=page.doc
@@ -141,8 +164,6 @@ export ${v}draw_Index=page.index
 export ${v}draw_Canvas=page.canvas
 export ${v}draw_Font=font.as_ref\(\)
 export ${v}draw_Selection=page.selection
-export ${v}err_Title=name
-export ${v}err_Error=error
 export ${v}hud_Canvas=page.canvas
 export ${v}hud_Title=title
 export ${v}hud_Hints=hints
@@ -180,6 +201,22 @@ EOF
 ./models.sh
 
 cat << EOF
+
+    // macroquad hands each raw key event to this (its EventHandler trait is
+    // the only way to see key repeats)
+    impl macroquad::miniquad::EventHandler for KeyEvents {
+        fn update(&mut self) {}
+
+        fn draw(&mut self) {}
+
+        fn key_down_event(&mut self, key: KeyCode, _mods: macroquad::miniquad::KeyMods, repeat: bool) {
+            self.events.push(KeyEvent::Down { key, repeat });
+        }
+
+        fn key_up_event(&mut self, key: KeyCode, _mods: macroquad::miniquad::KeyMods) {
+            self.events.push(KeyEvent::Up { key });
+        }
+    }
 
     const USAGE: &str = "usage: gram <folder | file.svg>";
 
@@ -297,6 +334,7 @@ cat << EOF
                         };
 
                         ` ./svg-load.sh ${v}load_ `
+                        ` ./attr-nums.sh ${v}nums_ `
                         ` ./mouse-rects.sh ${v}rects_ `
                         ` ./spatial-index.sh ${v}index_ `
 
@@ -316,6 +354,7 @@ cat << EOF
                             fitted: false,
                             selection: Selection::default(),
                             draw_from: None,
+                            rect_select: None,
                             history: History::default(),
                         });
                         ws.open = Some(ws.pages.len() - 1);
@@ -391,7 +430,10 @@ cat << EOF
                         let after = page.doc.nodes[edit_id].clone();
                         let others: Vec<usize> = page.selection.ids[..page.selection.ids.len() - 1].to_vec();
 
+                        ` ./attr-nums.sh ${v}enums_ `
+                        ` ./attr-nums.sh ${v}pnums_ `
                         ` ./map.sh ${v}map_ `
+                        ` ./attr-nums.sh ${v}pnums_ `
                         ` ./mouse-rects.sh ${v}prects_ `
                         ` ./spatial-index.sh ${v}pindex_ `
 
@@ -412,6 +454,7 @@ cat << EOF
                 };
 
                 ` ./svg-load.sh ${v}load_ `
+                ` ./attr-nums.sh ${v}nums_ `
                 ` ./mouse-rects.sh ${v}rects_ `
                 ` ./spatial-index.sh ${v}index_ `
 
@@ -425,6 +468,7 @@ cat << EOF
                 page.error = read_error.or(load_error);
                 page.selection = Selection::default();
                 page.draw_from = None;
+                page.rect_select = None;
                 page.dirty = false;
             }
             if done {
@@ -441,7 +485,6 @@ cat << EOF
                 if stop {
                     ws.edit = None;
                 } else if let Some(job) = ws.edit.as_mut() {
-                    let esc_pressed = true;
                     let now = get_time();
 
                     ` ./edit-escape.sh ${v}esc_ `
@@ -463,6 +506,7 @@ cat << EOF
                 if !editing && let Some(i) = ws.open {
                     ws.pages[i].selection = Selection::default();
                     ws.pages[i].draw_from = None;
+                    ws.pages[i].rect_select = None;
                 }
             }
 
@@ -485,6 +529,7 @@ cat << EOF
                         ` ./history-step.sh ${v}step_ `
 
                         if stepped {
+                            ` ./attr-nums.sh ${v}pnums_ `
                             ` ./mouse-rects.sh ${v}prects_ `
                             ` ./spatial-index.sh ${v}pindex_ `
 
@@ -561,7 +606,9 @@ cat << EOF
             {
                 let page = &mut ws.pages[i];
 
+                ` ./attr-nums.sh ${v}pnums_ `
                 ` ./nudge.sh ${v}nudge_ `
+                ` ./attr-nums.sh ${v}pnums_ `
                 ` ./mouse-rects.sh ${v}prects_ `
                 ` ./spatial-index.sh ${v}pindex_ `
 
@@ -598,6 +645,7 @@ cat << EOF
                     mode_picked_at = get_time();
                     for page in ws.pages.iter_mut() {
                         page.draw_from = None;
+                        page.rect_select = None;
                     }
                 }
             }
@@ -683,7 +731,7 @@ cat << EOF
             }
             let editing = ws.edit.is_some();
 
-            // a left click on the canvas (not the tree, not a pan) selects
+            // a left press on the canvas (not the tree, not a pan) selects or draws
             let mouse = Vec2::from(mouse_position());
             let canvas_click = is_mouse_button_pressed(MouseButton::Left)
                 && mouse.x >= TREE_W
@@ -709,8 +757,8 @@ cat << EOF
                     ` ./canvas-update.sh ${v}pan_ `
                 }
 
-                // a click selects or deselects the node under it; in a
-                // drawing mode it starts or ends a shape (1 line, 2 arrow,
+                // a press starts a click or a rect select; in a drawing mode
+                // it starts or ends a shape (1 line, 2 arrow,
                 // 3 rect, 4 rounded rect, 8 fork/join bar) or places one
                 // (5 decision, 6 initial, 7 final node, 9 text)
                 let two_clicks = [1, 2, 3, 4, 8].contains(&ws.mode);
@@ -746,6 +794,7 @@ cat << EOF
                     }
 
                     if page.doc.nodes.len() > count {
+                        ` ./attr-nums.sh ${v}pnums_ `
                         ` ./mouse-rects.sh ${v}prects_ `
                         ` ./spatial-index.sh ${v}pindex_ `
 
@@ -753,10 +802,30 @@ cat << EOF
                         page.dirty = true;
                     }
                 } else if canvas_click && page.error.is_none() {
-                    let world = page.canvas.offset + mouse / page.canvas.zoom;
+                    let from = page.canvas.offset + mouse / page.canvas.zoom;
+                    page.rect_select = Some(RectSelect { from, drag: false });
+                }
+                // while the button is down, moving far enough makes it a drag
+                let mouse_world = page.canvas.offset + mouse / page.canvas.zoom;
+                if editing {
+                    page.rect_select = None;
+                }
+                if let Some(press) = page.rect_select.as_mut() {
+                    ` ./rect-select-move.sh ${v}rsmove_ `
+                }
+                // let go: a drag selects the shapes inside its rect; a click
+                // selects or deselects the node under it
+                if !is_mouse_button_down(MouseButton::Left)
+                    && let Some(press) = page.rect_select.take()
+                {
+                    if press.drag {
+                        ` ./rect-select.sh ${v}rsel_ `
+                    } else {
+                        let world = press.from;
 
-                    ` ./hit-test.sh ${v}hit_ `
-                    ` ./select.sh ${v}sel_ `
+                        ` ./hit-test.sh ${v}hit_ `
+                        ` ./select.sh ${v}sel_ `
+                    }
                 }
                 if canvas_right_click && page.error.is_none() {
                     let world = page.canvas.offset + mouse / page.canvas.zoom;
@@ -771,7 +840,7 @@ cat << EOF
 
             if let Some(i) = ws.open {
                 let page = &ws.pages[i];
-                let name = page
+                let ${v}err_Title = page
                     .path
                     .file_name()
                     .map(|name| name.to_string_lossy().to_string())
@@ -803,11 +872,17 @@ cat << EOF
                     }
                     draw_circle(from.x, from.y, 3.0 / page.canvas.zoom, SEL_COLOR);
                 }
+                // select mode: the rect being dragged out
+                if let Some(press) = page.rect_select {
+                    let to = page.canvas.offset + mouse / page.canvas.zoom;
+
+                    ` ./draw-rect-select.sh ${v}rsdraw_ `
+                }
 
                 // screen space
                 set_default_camera();
 
-                if let Some(error) = page.error.as_deref() {
+                if let Some(${v}err_Error) = page.error.as_deref() {
                     ` ./page-error.sh ${v}err_ `
                 }
                 // the page's path in the folder, * when it has unsaved changes
@@ -839,9 +914,11 @@ cat << EOF
             ` ./tree-draw.sh ${v}tree_ `
 
             // the banner: what the editor is doing, or a warning
-            let file_name = |i: usize| {
-                ws.pages[i].path.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default()
-            };
+            let file_names: Vec<String> = ws
+                .pages
+                .iter()
+                .map(|page| page.path.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default())
+                .collect();
             let mut message = String::new();
             if let Some(job) = ws.edit.as_ref() {
                 let tag = job.before.as_ref().map(|node| node.tag.clone()).unwrap_or_default();
@@ -863,10 +940,10 @@ cat << EOF
                         format!("editing the <{}> in your editor: close it to apply the edit", tag)
                     }
                     (EditKind::File, true, None) => {
-                        format!("editing {} in your editor: gram reloads it on each save", file_name(job.page))
+                        format!("editing {} in your editor: gram reloads it on each save", file_names[job.page])
                     }
                     (EditKind::File, false, None) => {
-                        format!("watching {} for saves  -  Esc: stop", file_name(job.page))
+                        format!("watching {} for saves  -  Esc: stop", file_names[job.page])
                     }
                 };
             }
@@ -896,7 +973,7 @@ cat << EOF
             {
                 message = format!(
                     "{} has unsaved changes; the file replaces them. Click edit again to open it",
-                    file_name(i)
+                    file_names[i]
                 );
             }
             if !message.is_empty() {
