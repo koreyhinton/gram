@@ -33,6 +33,10 @@ v=mn_
 export ${v}load_Text=svg_text
 export ${v}load_Doc=doc
 export ${v}load_Error=error
+export ${v}nums_Nodes=doc.nodes
+export ${v}nums_Nums=nums
+export ${v}rects_Nums=nums
+export ${v}nudge_Nums=nums
 export ${v}rects_Nodes=doc.nodes
 export ${v}dxml_Doc=\(\&doc\)
 export ${v}dxml_Xml=xml
@@ -134,6 +138,7 @@ fn untouched_files_come_back_byte_for_byte() {
     assert!(texts.len() >= 10);
     for (name, svg_text) in texts {
         ` ./svg-load.sh ${v}load_ `
+        ` ./attr-nums.sh ${v}nums_ `
         ` ./mouse-rects.sh ${v}rects_ `
         assert_eq!(error, None, "{}", name);
         ` ./doc-xml.sh ${v}dxml_ `
@@ -195,6 +200,7 @@ fn moved_nodes_stay_in_their_groups() {
     let mut history = History::default();
     let selection = Selection { ids: vec![5, 6], group: None };
     let delta = vec2(1.0, 0.0);
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./nudge.sh ${v}nudge_ `
     ` ./doc-xml.sh ${v}dxml_ `
     let want = HAND_WRITTEN

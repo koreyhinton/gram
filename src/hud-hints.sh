@@ -10,10 +10,12 @@
 #   input:   Editing    bool, whether an edit is open in the editor
 #   output:  Hints      String (declared here)
 #
-# With nothing selected: how to pan, zoom, fit, select and select a group.
+# With nothing selected: how to pan, zoom, fit, select, select with a drag
+# and select a group.
 # With a selection: that Enter edits the node being edited (the last one
 # selected, named by its tag), that the arrow keys move the selection, that
-# a second click deselects a node, and that Esc deselects all. With a group selected: that Enter moves the group
+# a second click deselects a node, and that Esc or a click on empty space
+# deselects all. With a group selected: that Enter moves the group
 # and a right-click goes to the group above. In a two-click mode (1 line, 2
 # arrow, 3 rect, 4 rounded rect, 8 fork/join bar): that two clicks draw one;
 # in a one-click mode (5 decision, 6 initial, 7 final node, 9 text): that a
@@ -56,15 +58,15 @@ cat << EOF
             }
         ),
         (Some(tag), Some(_)) => format!(
-            "Enter: edit the <{}> (the group moves with it), arrows: move, right-click: the group above, Esc: deselect all",
+            "Enter: edit the <{}> (the group moves with it), arrows: move, right-click: the group above, Esc or an empty click: deselect all",
             tag
         ),
         (Some(tag), None) => format!(
-            "Enter: edit the <{}>, arrows: move, click again: deselect, right-click: its group, Esc: deselect all",
+            "Enter: edit the <{}>, arrows: move, click again: deselect, right-click: its group, Esc or an empty click: deselect all",
             tag
         ),
         (None, _) => {
-            "click: select, right-click: its group, wheel: zoom, middle-drag or space+drag: pan, F: fit"
+            "click: select, drag: select what's inside, right-click: its group, wheel: zoom, middle-drag or space+drag: pan, F: fit"
                 .to_string()
         }
     };

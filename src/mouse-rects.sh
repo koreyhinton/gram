@@ -3,8 +3,10 @@
 # mouse-rects: each node's click box (the old web app's setMouseRects).
 #
 #   input/output:  Nodes  Vec<Node>; each node's bounds is set
+#   input:         Nums   Vec<Vec<Vec<f64>>>, the nodes' numbers (from
+#                         attr-nums, over the same Nodes)
 #
-# Run it after svg-load, and again after anything changes a node's
+# Run it after attr-nums, and again (both) after anything changes a node's
 # attributes (an edit, a reload). The rules, in world units:
 #   rect     x, y, width, height, padded by stroke-width all round
 #   circle   cx, cy, r, padded by stroke-width
@@ -12,35 +14,24 @@
 #   polyline the points' extent, not padded
 #   text     StartEndFrame.FromText: x and y truncated (parseInt), from x - 3
 #            to x + the per-character widths, from y - 17 to y + 4
-# Numbers are read as JS parseFloat read them (js_parse_float).
+# Numbers are read as JS parseFloat read them (attr-nums.sh).
 
 v=$1
 # maps
-. ${NSMAP}/bind ${v} Nodes
+. ${NSMAP}/bind ${v} Nodes Nums
 
 cat << EOF
 
     // each node's click box, by the old web app's rules (setMouseRects and
     // StartEndFrame.FromText). A missing or unreadable number counts as 0.
     // Elements gram doesn't draw keep an empty box.
-    for ${v}node in ${!nodes}.iter_mut() {
+    for (${v}node, ${v}node_nums) in ${!nodes}.iter_mut().zip(${!nums}.iter()) {
         let (mut x, mut y, mut w, mut h, mut stroke_w) = (0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32);
         let (mut cx, mut cy, mut r) = (0.0f32, 0.0f32, 0.0f32);
         let (mut x1, mut y1, mut x2, mut y2) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
         let mut points: Vec<f32> = vec![];
-        for (name, value) in ${v}node.attrs.iter() {
-            // each number as the old web app read it (js_parse_float);
-            // points holds several, split on commas and spaces
-            let nums: Vec<f32> = if name == "points" {
-                value
-                    .split(|c: char| c == ',' || c.is_whitespace())
-                    .filter(|part| !part.is_empty())
-                    .map(|part| js_parse_float(part) as f32)
-                    .collect()
-            } else {
-                vec![js_parse_float(value) as f32]
-            };
-            let num = nums.first().copied().unwrap_or(0.0);
+        for ((name, _), attr_nums) in ${v}node.attrs.iter().zip(${v}node_nums.iter()) {
+            let num = attr_nums.first().copied().unwrap_or(0.0) as f32;
             match name.as_str() {
                 "x" => x = num,
                 "y" => y = num,
@@ -54,7 +45,7 @@ cat << EOF
                 "y1" => y1 = num,
                 "x2" => x2 = num,
                 "y2" => y2 = num,
-                "points" => points = nums,
+                "points" => points = attr_nums.iter().map(|part| *part as f32).collect(),
                 _ => {}
             }
         }

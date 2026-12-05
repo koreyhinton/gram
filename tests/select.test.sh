@@ -38,6 +38,14 @@ v=mn_
 export ${v}load_Text=svg_text
 export ${v}load_Doc=doc
 export ${v}load_Error=error
+export ${v}nums_Nodes=doc.nodes
+export ${v}nums_Nums=nums
+export ${v}rects_Nums=nums
+export ${v}enums_Nodes=[\&before,\&after]
+export ${v}enums_Nums=edit_nums
+export ${v}map_EditNums=edit_nums
+export ${v}map_Nums=nums
+export ${v}nudge_Nums=nums
 export ${v}rects_Nodes=doc.nodes
 export ${v}index_Doc=doc
 export ${v}index_Index=index
@@ -47,6 +55,16 @@ export ${v}hit_Pos=pos
 export ${v}hit_Hit=hit
 export ${v}sel_Selection=selection
 export ${v}sel_Hit=hit
+# a drag that selects with a rect
+export ${v}rsmove_From=from
+export ${v}rsmove_Pos=to
+export ${v}rsmove_Zoom=zoom
+export ${v}rsmove_Drag=drag
+export ${v}rsel_Doc=doc
+export ${v}rsel_Index=index
+export ${v}rsel_From=from
+export ${v}rsel_To=to
+export ${v}rsel_Selection=selection
 export ${v}xml_Node=\(\&doc.nodes[id]\)
 export ${v}xml_Xml=xml
 export ${v}apply_Edited=\(\&edited.nodes[0]\)
@@ -118,6 +136,7 @@ fn attr<'a>(node: &'a Node, name: &str) -> &'a str {
 fn a_click_finds_the_node_under_it_edges_included() {
     let svg_text = SVG_EX;
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     ` ./spatial-index.sh ${v}index_ `
 
@@ -141,6 +160,7 @@ fn a_click_on_a_label_picks_the_label_and_beside_it_the_box() {
     // step 4's svgEx: the labels come after their rect, yet win the click
     let svg_text = r#"<svg><rect x="325" y="112" width="100" height="50" stroke-width="1"/><text x="333" y="134" fill="black">Receive</text><text x="333" y="154" fill="black">Request</text></svg>"#;
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     ` ./spatial-index.sh ${v}index_ `
 
@@ -164,6 +184,7 @@ fn a_click_on_a_label_picks_the_label_and_beside_it_the_box() {
 fn overlapping_boxes_give_the_first_in_document_order() {
     let svg_text = r#"<svg><rect x="0" y="0" width="100" height="100"/><circle cx="50" cy="50" r="10"/></svg>"#;
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     ` ./spatial-index.sh ${v}index_ `
 
@@ -177,6 +198,7 @@ fn elements_with_no_shape_take_no_clicks() {
     // the g and title have empty boxes at (0, 0)
     let svg_text = r#"<svg><g><rect x="10" y="10" width="5" height="5"/></g><title>t</title></svg>"#;
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     ` ./spatial-index.sh ${v}index_ `
 
@@ -206,10 +228,202 @@ fn a_click_selects_and_a_second_click_deselects() {
     ` ./select.sh ${v}sel_ `
     assert_eq!(selection.ids, vec![2]);
 
-    // empty space changes nothing
+    // empty space deselects all (act.svg@ce35ebe)
     let hit: Option<usize> = None;
     ` ./select.sh ${v}sel_ `
-    assert_eq!(selection.ids, vec![2]);
+    assert_eq!(selection.ids, vec![]);
+}
+
+// ---- act.svg@4353b84, @ce35ebe: selecting with a rect ----
+
+// the old web app's example drawing (svgEx in act.svg@ce35ebe)
+const RECT_EX: &str = r#"<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="750" height="750" viewBox="0,0,750,750">
+    <circle cx="375" cy="39" r="10" fill="black" stroke="black" stroke-width="1"/>
+    <polyline points="375 52 375 108 365 98 375 108 385 98" stroke="black" fill="transparent" stroke-width="1"/>
+    <rect rx="10" ry="10" x="325" y="112" width="100" height="50" stroke="black" fill="transparent" stroke-width="1"/>
+    <text x="333" y="134" fill="black">Receive</text>
+    <text x="333" y="154" fill="black">Request</text>
+</svg>"#;
+
+// the corners just outside a node's click box
+fn around(node: &Node) -> (Vec2, Vec2) {
+    let bounds = node.bounds;
+    (vec2(bounds.x - 1.0, bounds.y - 1.0), vec2(bounds.x + bounds.w + 1.0, bounds.y + bounds.h + 1.0))
+}
+
+// TDD TEST 21 - SELECTS USING RECTANGLE
+#[test]
+fn tdd_21_a_rect_around_the_action_node_selects_it_and_its_labels() {
+    let svg_text = RECT_EX;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+
+    let (from, to) = around(&doc.nodes[2]);
+    ` ./rect-select.sh ${v}rsel_ `
+
+    // the rect and its two texts; the first text is the one Enter edits
+    assert_eq!(selection.ids, vec![2, 4, 3]);
+}
+
+// TDD TEST 24 - BG-CLICK CANCELS SELECTION
+#[test]
+fn tdd_24_a_click_on_the_background_cancels_the_selection() {
+    let svg_text = RECT_EX;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let (from, to) = around(&doc.nodes[2]);
+    ` ./rect-select.sh ${v}rsel_ `
+    assert_eq!(selection.ids.len(), 3);
+
+    let pos = vec2(10.0, 10.0);
+    ` ./hit-test.sh ${v}hit_ `
+    ` ./select.sh ${v}sel_ `
+
+    assert_eq!(selection, Selection::default());
+}
+
+// TDD TEST 25 - RECTANGULAR SELECTION WORKS IN SWIMLANE
+#[test]
+fn tdd_25_a_rect_inside_a_swimlane_leaves_the_swimlane_out() {
+    let svg_text = RECT_EX;
+    ` ./svg-load.sh ${v}load_ `
+    let mut from: Option<Vec2> = None;
+    let radius = "10";
+    for click in [(1.0, 1.0), (749.0, 749.0)] {
+        let pos = vec2(click.0, click.1);
+        ` ./add-rect.sh ${v}rect_ `
+    }
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+
+    let (from, to) = around(&doc.nodes[2]);
+    ` ./rect-select.sh ${v}rsel_ `
+
+    assert_eq!(selection.ids, vec![2, 4, 3]);
+}
+
+// TDD TEST 26 - SWIMLANE CLICK SELECTS SWIMLANE: a press that doesn't move is
+// a click, not a rect
+#[test]
+fn tdd_26_a_click_on_a_swimlane_selects_the_swimlane() {
+    let svg_text = RECT_EX;
+    ` ./svg-load.sh ${v}load_ `
+    let mut from: Option<Vec2> = None;
+    let radius = "10";
+    for click in [(1.0, 1.0), (749.0, 749.0)] {
+        let pos = vec2(click.0, click.1);
+        ` ./add-rect.sh ${v}rect_ `
+    }
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+
+    let (from, to) = (vec2(1.0, 1.0), vec2(1.0, 1.0));
+    let zoom = 1.0f32;
+    let mut drag = false;
+    ` ./rect-select-move.sh ${v}rsmove_ `
+    assert!(!drag);
+    let pos = from;
+    ` ./hit-test.sh ${v}hit_ `
+    ` ./select.sh ${v}sel_ `
+
+    assert_eq!(selection.ids, vec![5]);
+}
+
+#[test]
+fn a_press_is_a_drag_once_it_moves_far_enough_on_screen() {
+    let from = vec2(100.0, 100.0);
+    let mut drag = false;
+
+    // a shaky click
+    let (to, zoom) = (vec2(103.0, 102.0), 1.0f32);
+    ` ./rect-select-move.sh ${v}rsmove_ `
+    assert!(!drag);
+    // the same move is twice as far on screen at 200%
+    let zoom = 2.0f32;
+    ` ./rect-select-move.sh ${v}rsmove_ `
+    assert!(drag);
+    // coming back doesn't make it a click again
+    let to = from;
+    ` ./rect-select-move.sh ${v}rsmove_ `
+    assert!(drag);
+}
+
+#[test]
+fn a_rect_can_be_dragged_from_any_corner() {
+    let svg_text = RECT_EX;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let (min, max) = around(&doc.nodes[2]);
+
+    for (from, to) in [(max, min), (vec2(min.x, max.y), vec2(max.x, min.y))] {
+        let mut selection = Selection::default();
+        ` ./rect-select.sh ${v}rsel_ `
+        assert_eq!(selection.ids, vec![2, 4, 3]);
+    }
+}
+
+#[test]
+fn a_rect_leaves_out_a_node_it_only_partly_covers_or_just_touches() {
+    let svg_text = RECT_EX;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let (min, max) = around(&doc.nodes[2]);
+
+    // through the rect's right side: its labels only
+    let mut selection = Selection::default();
+    let (from, to) = (min, vec2(max.x - 10.0, max.y));
+    ` ./rect-select.sh ${v}rsel_ `
+    assert_eq!(selection.ids, vec![4, 3]);
+
+    // exactly on the rect's box: not strictly inside
+    let mut selection = Selection::default();
+    let (from, to) = (min + Vec2::ONE, max - Vec2::ONE);
+    ` ./rect-select.sh ${v}rsel_ `
+    assert_eq!(selection.ids, vec![4, 3]);
+}
+
+#[test]
+fn the_node_a_rect_edits_is_never_a_line_when_a_shape_is_inside() {
+    let svg_text = r#"<svg><line x1="10" y1="10" x2="20" y2="10"/><circle cx="50" cy="50" r="5"/><polyline points="60 60 70 70"/></svg>"#;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+
+    let (from, to) = (vec2(0.0, 0.0), vec2(100.0, 100.0));
+    ` ./rect-select.sh ${v}rsel_ `
+
+    assert_eq!(selection.ids, vec![0, 2, 1]);
+}
+
+#[test]
+fn a_rect_dragged_with_nodes_selected_deselects_them() {
+    let svg_text = RECT_EX;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection { ids: vec![0], group: None };
+
+    let (from, to) = around(&doc.nodes[2]);
+    ` ./rect-select.sh ${v}rsel_ `
+
+    assert_eq!(selection.ids, vec![]);
 }
 
 // ---- a node out as XML, and back in ----
@@ -300,6 +514,8 @@ fn an_edit_moves_the_other_selected_nodes_of_other_kinds() {
         doc.nodes[edited_i] = after.clone();
         let others: Vec<usize> = (0..3).filter(|i| *i != edited_i).collect();
 
+        ` ./attr-nums.sh ${v}enums_ `
+        ` ./attr-nums.sh ${v}nums_ `
         ` ./map.sh ${v}map_ `
 
         let rect = &doc.nodes[0];
@@ -333,6 +549,8 @@ fn nodes_of_the_same_kind_follow() {
         doc.nodes[0] = after.clone();
         let others = vec![1usize];
 
+        ` ./attr-nums.sh ${v}enums_ `
+        ` ./attr-nums.sh ${v}nums_ `
         ` ./map.sh ${v}map_ `
 
         let moved = &doc.nodes[1];
@@ -359,6 +577,8 @@ fn text_follows_shapes_and_shapes_follow_text_without_their_stroke() {
     let after = edited.nodes[0].clone();
     doc.nodes[1] = after.clone();
     let others = vec![0usize, 4];
+    ` ./attr-nums.sh ${v}enums_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./map.sh ${v}map_ `
     assert_eq!((attr(&doc.nodes[0], "x"), attr(&doc.nodes[0], "y")), ("33", "134"));
     assert_eq!(attr(&doc.nodes[4], "x"), "33");
@@ -371,6 +591,8 @@ fn text_follows_shapes_and_shapes_follow_text_without_their_stroke() {
     let after = edited.nodes[0].clone();
     doc.nodes[0] = after.clone();
     let others = vec![1usize, 2, 3];
+    ` ./attr-nums.sh ${v}enums_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./map.sh ${v}map_ `
     assert_eq!((attr(&doc.nodes[1], "x"), attr(&doc.nodes[1], "y")), ("35", "122"));
     assert_eq!(attr(&doc.nodes[2], "points"), "385 62 385 120");
@@ -392,6 +614,8 @@ fn numbers_are_written_back_as_js_wrote_them() {
     doc.nodes[0] = after.clone();
     let others = vec![1usize];
 
+    ` ./attr-nums.sh ${v}enums_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./map.sh ${v}map_ `
 
     assert_eq!(attr(&doc.nodes[1], "x"), "11.5");
@@ -406,6 +630,7 @@ fn a_node_edit_round_trip_moves_the_selection_together() {
     // the old TDD TEST 0's clicks, less the text it didn't have yet
     let svg_text = SVG_EX;
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     ` ./spatial-index.sh ${v}index_ `
     let mut selection = Selection::default();
@@ -446,7 +671,10 @@ fn a_node_edit_round_trip_moves_the_selection_together() {
     ` ./node-apply.sh ${v}apply_ `
     let after = doc.nodes[id].clone();
     let others: Vec<usize> = selection.ids[..selection.ids.len() - 1].to_vec();
+    ` ./attr-nums.sh ${v}enums_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./map.sh ${v}map_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
 
     assert_eq!(attr(&doc.nodes[2], "x"), "25");
@@ -531,8 +759,11 @@ fn move_by(doc: &mut Doc, selection: &mut Selection, movee: usize, dx: f32, dy: 
     ` ./node-apply.sh ${v}apply_ `
     let after = doc.nodes[id].clone();
     let others: Vec<usize> = selection.ids[..selection.ids.len() - 1].to_vec();
+    ` ./attr-nums.sh ${v}enums_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./map.sh ${v}map_ `
     *selection = Selection::default();
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
 
     assert_eq!(coords(&doc.nodes[id]), shifted(&mover_was, dx, dy), "the mover moved");
@@ -551,6 +782,7 @@ fn move_by(doc: &mut Doc, selection: &mut Selection, movee: usize, dx: f32, dy: 
 fn tdd_00_rect_move_x_y_moves_the_selected_text() {
     let svg_text = SVG_EX_8;
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     ` ./spatial-index.sh ${v}index_ `
     let mut selection = Selection::default();
@@ -573,6 +805,7 @@ fn tdd_00_rect_move_x_y_moves_the_selected_text() {
 fn tdd_01_a_click_beyond_a_label_selects_the_rect_around_it() {
     let svg_text = SVG_EX_5;
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     ` ./spatial-index.sh ${v}index_ `
     let mut selection = Selection::default();
@@ -611,6 +844,7 @@ fn tdd_04_mode_0_can_move_a_line_subselection() {
         let pos = vec2(click.0, click.1);
         ` ./add-line.sh ${v}line_ `
     }
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     ` ./spatial-index.sh ${v}index_ `
     let mut selection = Selection::default();
@@ -648,6 +882,8 @@ fn lines_follow_the_other_kinds_and_the_other_kinds_follow_lines() {
         doc.nodes[0] = after.clone();
         let others = vec![1usize];
 
+        ` ./attr-nums.sh ${v}enums_ `
+        ` ./attr-nums.sh ${v}nums_ `
         ` ./map.sh ${v}map_ `
 
         let moved = &doc.nodes[1];
@@ -668,6 +904,8 @@ fn lines_follow_the_other_kinds_and_the_other_kinds_follow_lines() {
         doc.nodes[0] = after.clone();
         let others = vec![1usize];
 
+        ` ./attr-nums.sh ${v}enums_ `
+        ` ./attr-nums.sh ${v}nums_ `
         ` ./map.sh ${v}map_ `
 
         let moved = &doc.nodes[1];
@@ -695,6 +933,8 @@ fn a_line_follows_a_line_end_by_end() {
     doc.nodes[0] = after.clone();
     let others = vec![1usize];
 
+    ` ./attr-nums.sh ${v}enums_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./map.sh ${v}map_ `
 
     let moved = &doc.nodes[1];
@@ -718,6 +958,7 @@ fn tdd_09_rect_move_x_y_moves_a_selected_rect() {
         let pos = vec2(click.0, click.1);
         ` ./add-rect.sh ${v}rect_ `
     }
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     ` ./spatial-index.sh ${v}index_ `
     let mut selection = Selection::default();
@@ -749,6 +990,7 @@ fn tdd_15_circle_move_x_y_moves_a_selected_line() {
         let pos = vec2(click.0, click.1);
         ` ./add-line.sh ${v}line_ `
     }
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     ` ./spatial-index.sh ${v}index_ `
     let mut selection = Selection::default();
@@ -778,6 +1020,7 @@ fn tdd_16_line_move_x_y_moves_a_selected_circle() {
         let pos = vec2(click.0, click.1);
         ` ./add-line.sh ${v}line_ `
     }
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     ` ./spatial-index.sh ${v}index_ `
     let mut selection = Selection::default();
@@ -801,6 +1044,7 @@ fn tdd_16_line_move_x_y_moves_a_selected_circle() {
 fn tdd_17_rect_move_x_y_twice_moves_a_selected_arrow() {
     let svg_text = SVG_EX_9;
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     ` ./spatial-index.sh ${v}index_ `
     let mut selection = Selection::default();
@@ -845,6 +1089,7 @@ fn key_downs(keys: &[(KeyCode, bool)]) -> Vec<KeyEvent> {
 fn tdd_18_selections_move_by_arrow_keys() {
     let svg_text = SVG_EX_9;
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     ` ./spatial-index.sh ${v}index_ `
     let mut selection = Selection::default();
@@ -863,6 +1108,7 @@ fn tdd_18_selections_move_by_arrow_keys() {
         let events = key_downs(&[(key, false)]);
         let mut delta = Vec2::ZERO;
         ` ./arrow-delta.sh ${v}arrows_ `
+        ` ./attr-nums.sh ${v}nums_ `
         ` ./nudge.sh ${v}nudge_ `
     }
 
@@ -909,6 +1155,7 @@ fn every_kind_moves_by_its_own_coordinates() {
     // the group too: it has no coordinates, so it stays as it is
     let selection = Selection { ids: vec![0, 1, 2, 3, 4, 5], group: None };
     let delta = vec2(2.0, -3.0);
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./nudge.sh ${v}nudge_ `
 
     assert_eq!(doc.nodes[0], group_was);
@@ -931,6 +1178,7 @@ fn unselected_nodes_dont_move() {
     let mut history = History::default();
     let selection = Selection { ids: vec![2], group: None };
     let delta = vec2(5.0, 5.0);
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./nudge.sh ${v}nudge_ `
     for id in [0, 1, 3, 4] {
         assert_eq!(doc.nodes[id], was.nodes[id]);

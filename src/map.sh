@@ -7,6 +7,9 @@
 #   input:         After   &Node, the edited node after it
 #   input:         Others  &[usize], the other selected nodes (indexes in
 #                          Nodes)
+#   input:         EditNums  Vec<Vec<Vec<f64>>>, Before's and After's numbers
+#                          (from attr-nums, over [Before, After])
+#   input:         Nums    Vec<Vec<Vec<f64>>>, Nodes' numbers (from attr-nums)
 #   input/output:  Nodes   Vec<Node>
 #
 # Each node sits at an anchor: x, y for a rect or a text; cx, cy for a
@@ -17,56 +20,47 @@
 # change instead (the old line -> line rule), so a stretched line stretches
 # the other. Any pair among rect, circle, line, polyline and text maps, the
 # same kind included; any other node is left alone. Numbers are read as JS
-# parseFloat read them and written as JS wrote them, and only attributes a
+# parseFloat read them (attr-nums.sh) and written as JS wrote them, and only attributes a
 # node already has are changed.
 
 v=$1
 # maps
-. ${NSMAP}/bind ${v} Before After Others Nodes
+. ${NSMAP}/bind ${v} Before After Others EditNums Nums Nodes
 
 cat << EOF
-
-    // each kind's anchor attributes
-    let ${v}anchor = |tag: &str| -> (&'static str, &'static str) {
-        match tag {
-            "circle" => ("cx", "cy"),
-            "line" => ("x1", "y1"),
-            _ => ("x", "y"),
-        }
-    };
 
     // where the edited node sat and how wide its stroke was, before and
     // after: (x, y, stroke-width, and a line's x2, y2)
     let mut ${v}spots: Vec<(f64, f64, f64, f64, f64)> = vec![];
-    for node in [${!before}, ${!after}] {
+    for (node, node_nums) in [${!before}, ${!after}].into_iter().zip(${!edit_nums}.iter()) {
         let (mut x, mut y, mut stroke_w) = (0.0f64, 0.0f64, 0.0f64);
         let (mut x2, mut y2) = (0.0f64, 0.0f64);
-        let (x_name, y_name) = ${v}anchor(node.tag.as_str());
-        for (name, value) in node.attrs.iter() {
+        // each kind's anchor attributes
+        let (x_name, y_name) = match node.tag.as_str() {
+            "circle" => ("cx", "cy"),
+            "line" => ("x1", "y1"),
+            _ => ("x", "y"),
+        };
+        for ((name, _), attr_nums) in node.attrs.iter().zip(node_nums.iter()) {
+            let num = attr_nums.first().copied().unwrap_or(0.0);
             if name == x_name {
-                x = js_parse_float(value);
+                x = num;
             }
             if name == y_name {
-                y = js_parse_float(value);
+                y = num;
             }
             if name == "stroke-width" {
-                stroke_w = js_parse_float(value);
+                stroke_w = num;
             }
             if name == "x2" {
-                x2 = js_parse_float(value);
+                x2 = num;
             }
             if name == "y2" {
-                y2 = js_parse_float(value);
+                y2 = num;
             }
             if name == "points" && node.tag == "polyline" {
-                let first: Vec<f64> = value
-                    .split(|c: char| c == ',' || c.is_whitespace())
-                    .filter(|part| !part.is_empty())
-                    .take(2)
-                    .map(js_parse_float)
-                    .collect();
-                x = first.first().copied().unwrap_or(0.0);
-                y = first.get(1).copied().unwrap_or(0.0);
+                x = num;
+                y = attr_nums.get(1).copied().unwrap_or(0.0);
             }
         }
         ${v}spots.push((x, y, stroke_w, x2, y2));
@@ -84,37 +78,41 @@ cat << EOF
         let maps = ${v}kinds.contains(&${!after}.tag.as_str()) && ${v}kinds.contains(&dest.tag.as_str());
         // text has no stroke to widen, either way
         let widens = maps && ${!after}.tag != "text" && dest.tag != "text";
-        let (x_name, y_name) = ${v}anchor(dest.tag.as_str());
+        let (x_name, y_name) = match dest.tag.as_str() {
+            "circle" => ("cx", "cy"),
+            "line" => ("x1", "y1"),
+            _ => ("x", "y"),
+        };
         let is_polyline = dest.tag == "polyline";
         let is_line = dest.tag == "line";
         // a line moves its far end with its start, or, following a line, by
         // that line's own far-end change
         let line_to_line = ${!after}.tag == "line" && is_line;
         let (far_dx, far_dy) = if line_to_line { (${v}dx2, ${v}dy2) } else { (${v}dx, ${v}dy) };
-        for (name, value) in dest.attrs.iter_mut() {
+        for ((name, value), attr_nums) in dest.attrs.iter_mut().zip(${!nums}[id].iter()) {
+            let num = attr_nums.first().copied().unwrap_or(0.0);
             if widens && name == "stroke-width" {
-                *value = format!("{}", js_parse_float(value) + ${v}dstroke);
+                *value = format!("{}", num + ${v}dstroke);
             }
             if maps && !is_polyline && name == x_name {
-                *value = format!("{}", js_parse_float(value) + ${v}dx);
+                *value = format!("{}", num + ${v}dx);
             }
             if maps && !is_polyline && name == y_name {
-                *value = format!("{}", js_parse_float(value) + ${v}dy);
+                *value = format!("{}", num + ${v}dy);
             }
             if maps && is_line && name == "x2" {
-                *value = format!("{}", js_parse_float(value) + far_dx);
+                *value = format!("{}", num + far_dx);
             }
             if maps && is_line && name == "y2" {
-                *value = format!("{}", js_parse_float(value) + far_dy);
+                *value = format!("{}", num + far_dy);
             }
             if maps && is_polyline && name == "points" {
-                let moved: Vec<String> = value
-                    .split(|c: char| c == ',' || c.is_whitespace())
-                    .filter(|part| !part.is_empty())
+                let moved: Vec<String> = attr_nums
+                    .iter()
                     .enumerate()
                     .map(|(i, part)| {
                         let shift = if i % 2 == 0 { ${v}dx } else { ${v}dy };
-                        format!("{}", js_parse_float(part) + shift)
+                        format!("{}", part + shift)
                     })
                     .collect();
                 *value = moved.join(" ");

@@ -20,6 +20,9 @@ v=mn_
 # maps
 export ${v}load_Text=svg_text
 export ${v}load_Doc=doc
+export ${v}nums_Nodes=doc.nodes
+export ${v}nums_Nums=nums
+export ${v}rects_Nums=nums
 export ${v}rects_Nodes=doc.nodes
 export ${v}load_Error=error
 export ${v}index_Doc=doc
@@ -151,6 +154,7 @@ fn a_line_draws_one_segment_in_its_stroke() {
     let canvas = canvas_at(1.0);
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -172,6 +176,7 @@ fn selected_nodes_are_drawn_in_the_selection_colors() {
     let selection = Selection { ids: vec![0, 3, 2], group: None };
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -197,6 +202,7 @@ fn a_selected_text_is_drawn_in_the_selection_color() {
     let selection = Selection { ids: vec![1, 0], group: None };
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -223,6 +229,7 @@ fn shapes_in_a_group_take_its_styles_unless_they_set_their_own() {
     let canvas = canvas_at(1.0);
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -244,6 +251,7 @@ fn a_selected_shape_whose_stroke_comes_from_its_group_is_recolored() {
     let selection = Selection { ids: vec![1], group: Some(0) };
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -268,6 +276,7 @@ fn a_selected_text_in_a_stroked_group_shows_on_its_own_fill() {
     let selection = Selection { ids: vec![1], group: None };
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -289,6 +298,7 @@ fn a_transparent_fill_draws_only_the_outline() {
     let canvas = canvas_at(1.0);
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -313,6 +323,7 @@ fn fill_defaults_to_black_and_stroke_to_none() {
     let canvas = canvas_at(1.0);
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -332,6 +343,7 @@ fn a_concave_polyline_fills_only_its_inside() {
     let canvas = canvas_at(1.0);
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -357,6 +369,7 @@ fn a_notched_arrowhead_leaves_its_notch_empty() {
     let canvas = canvas_at(1.0);
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -379,6 +392,7 @@ fn a_u_bracket_leaves_its_gap_empty() {
     let canvas = canvas_at(1.0);
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -399,6 +413,7 @@ fn hex_and_named_colors_fill() {
     let canvas = canvas_at(1.0);
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -422,6 +437,7 @@ fn a_rounded_rect_stays_inside_its_box() {
     let canvas = canvas_at(1.0);
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -447,6 +463,7 @@ fn a_dash_list_of_odd_length_repeats() {
     let canvas = canvas_at(1.0);
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -467,6 +484,7 @@ fn dashes_carry_on_round_a_corner() {
     let canvas = canvas_at(1.0);
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -488,6 +506,7 @@ fn text_is_drawn_decoded_at_its_baseline() {
     let canvas = canvas_at(1.0);
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -505,6 +524,7 @@ fn text_is_rasterized_at_its_screen_size() {
     let canvas = canvas_at(4.0);
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -532,6 +552,7 @@ fn zooming_rasterizes_text_at_a_few_fixed_sizes() {
         let canvas = canvas_at(zoom);
 
         ` ./svg-load.sh ${v}load_ `
+        ` ./attr-nums.sh ${v}nums_ `
         ` ./mouse-rects.sh ${v}rects_ `
         assert_eq!(error, None);
         ` ./spatial-index.sh ${v}index_ `
@@ -566,6 +587,7 @@ fn font_size_comes_from_the_attribute_or_the_style() {
     let canvas = canvas_at(1.0);
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -590,6 +612,7 @@ fn line_through_strikes_the_text() {
     let canvas = canvas_at(1.0);
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -610,6 +633,7 @@ fn underline_and_line_through_both_draw() {
     let canvas = canvas_at(1.0);
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -628,6 +652,7 @@ fn text_too_small_to_read_draws_a_bar() {
     let canvas = canvas_at(0.1);
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -645,6 +670,7 @@ fn nodes_out_of_view_are_not_drawn() {
     let canvas = canvas_at(1.0);
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -660,6 +686,7 @@ fn panning_brings_far_nodes_into_view() {
     canvas.offset = vec2(4800.0, 4800.0);
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `
@@ -684,6 +711,7 @@ fn later_elements_draw_over_earlier_ones() {
     let canvas = canvas_at(1.0);
 
     ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
     assert_eq!(error, None);
     ` ./spatial-index.sh ${v}index_ `

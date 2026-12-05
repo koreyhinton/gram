@@ -8,8 +8,8 @@
 #
 # An unselected node joins the end of the selection, so it becomes the node
 # being edited and the one before it goes back to the selected color. A
-# selected node leaves the selection. A click on empty space changes
-# nothing. A click on a node ends a group selection (select-group.sh): the
+# selected node leaves the selection. A click on empty space deselects all
+# (act.svg@ce35ebe). Any click ends a group selection (select-group.sh): the
 # selection is back to nodes picked one by one.
 
 v=$1
@@ -30,8 +30,10 @@ cat << EOF
     {
         ${!selection}.ids.push(id);
     }
-    if ${!hit}.is_some() {
-        ${!selection}.group = None;
+    // empty space deselects all; any click ends a group selection
+    if ${!hit}.is_none() {
+        ${!selection}.ids.clear();
     }
+    ${!selection}.group = None;
 
 EOF

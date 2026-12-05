@@ -14,6 +14,6 @@ if [[ ! -f "${orc}/lib/src/main/bash/com/koreyhinton/version.sh" ]]; then
     echo "orc at ${orc} has no core version (older than core/v0.1.0): check out core/v0.1.0" >&2
     return 1 2>/dev/null || exit 1
 fi
-. "${orc}/lib/src/main/bash/com/koreyhinton/version.sh" 0.1.0 || { return 1 2>/dev/null || exit 1; }
+. "${orc}/lib/src/main/bash/com/koreyhinton/version.sh" 0.2.0 || { return 1 2>/dev/null || exit 1; }
 
 export NSMAP="${orc}/lib/src/main/bash/com/koreyhinton/nsmap"

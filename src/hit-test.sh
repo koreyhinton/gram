@@ -25,13 +25,13 @@ cat << EOF
     // of the nodes whose click box holds the point: text first, swimlanes
     // last (a rect bigger than SWIMLANE_W by SWIMLANE_H), then the first in
     // document order
-    let ${v}swimlane = |id: usize| {
-        let node = &${!doc}.nodes[id];
-        node.tag == "rect" && node.bounds.w > SWIMLANE_W && node.bounds.h > SWIMLANE_H
-    };
     let ${!hit}: Option<usize> = ${!index}
         .locate_all_at_point([${!pos}.x, ${!pos}.y])
-        .map(|entry| entry.id)
-        .min_by_key(|id| (${!doc}.nodes[*id].tag != "text", ${v}swimlane(*id), *id));
+        .map(|entry| entry.data)
+        .min_by_key(|id| {
+            let node = &${!doc}.nodes[*id];
+            let swimlane = node.tag == "rect" && node.bounds.w > SWIMLANE_W && node.bounds.h > SWIMLANE_H;
+            (node.tag != "text", swimlane, *id)
+        });
 
 EOF

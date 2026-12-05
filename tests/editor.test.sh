@@ -15,11 +15,11 @@
 #       unsuccessfully.
 #   file-watch.sh   binds Path, Stamp and Changed. Changed when the file's
 #       modified time or length moved since the last stamp.
-#   edit-escape.sh  binds Pressed, Now, WarnedAt and Drop, for Esc while an
+#   edit-escape.sh  binds Now, WarnedAt and Drop, for Esc pressed while an
 #       edit is open. The first Esc sets WarnedAt to Now (the banner then
 #       asks for a second); another Esc within DROP_CONFIRM_SECS (3) of it
 #       sets Drop (declared here) and clears WarnedAt; a later one only warns
-#       again. A frame without Esc changes nothing.
+#       again. The caller runs it on a frame Esc was pressed.
 #   node-edit-check.sh  binds Path, Written, Exited, Elapsed, Saved, Watching
 #       and Outcome: what a node edit's file says this frame. When the editor
 #       exits with the file changed: Apply(text); unchanged: Unchanged, unless
@@ -45,7 +45,6 @@ export ${v}poll_Failed=failed
 export ${v}watch_Path=path.as_path\(\)
 export ${v}watch_Stamp=stamp
 export ${v}watch_Changed=changed
-export ${v}esc_Pressed=pressed
 export ${v}esc_Now=now
 export ${v}esc_WarnedAt=warned_at
 export ${v}esc_Drop=drop_edit
@@ -211,26 +210,14 @@ fn esc_twice_drops_an_open_edit() {
     // (declared by edit-escape.sh; here too, so a missing snippet fails, not breaks the build)
     let mut drop_edit = false;
 
-    // no Esc: nothing
-    let (pressed, now) = (false, 10.0);
-    ` ./edit-escape.sh ${v}esc_ `
-    assert!(!drop_edit);
-    assert_eq!(warned_at, None);
-
     // the first Esc only warns
-    let (pressed, now) = (true, 10.0);
-    ` ./edit-escape.sh ${v}esc_ `
-    assert!(!drop_edit);
-    assert_eq!(warned_at, Some(10.0));
-
-    // a frame without Esc keeps the warning
-    let (pressed, now) = (false, 11.0);
+    let now = 10.0;
     ` ./edit-escape.sh ${v}esc_ `
     assert!(!drop_edit);
     assert_eq!(warned_at, Some(10.0));
 
     // the second, within the window, drops the edit
-    let (pressed, now) = (true, 11.5);
+    let now = 11.5;
     ` ./edit-escape.sh ${v}esc_ `
     assert!(drop_edit);
     assert_eq!(warned_at, None);
@@ -241,9 +228,9 @@ fn a_second_esc_too_late_only_warns_again() {
     let mut warned_at: Option<f64> = None;
     let mut drop_edit = false;
 
-    let (pressed, now) = (true, 10.0);
+    let now = 10.0;
     ` ./edit-escape.sh ${v}esc_ `
-    let (pressed, now) = (true, 20.0);
+    let now = 20.0;
     ` ./edit-escape.sh ${v}esc_ `
 
     assert!(!drop_edit);

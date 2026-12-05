@@ -23,56 +23,56 @@ cat << EOF
     // a node centered on the click
     // (+ 0.0 turns a -0 into 0)
     let ${v}at = ${!pos}.round() + Vec2::ZERO;
-    let ${v}circle = |r: f32, fill: &str| Node {
-        tag: "circle".to_string(),
-        attrs: vec![
-            ("cx".to_string(), format!("{}", ${v}at.x)),
-            ("cy".to_string(), format!("{}", ${v}at.y)),
-            ("r".to_string(), format!("{}", r)),
-            ("fill".to_string(), fill.to_string()),
-            ("stroke".to_string(), "black".to_string()),
-            ("stroke-width".to_string(), "1".to_string()),
-        ],
-        text: String::new(),
-        bounds: Rect::default(),
-        parent: None,
-        src: None,
+    if ${!mode} == 5 {
+        let half = DECISION_HALF;
+        let corners = [
+            vec2(-half, 0.0),
+            vec2(0.0, -half),
+            vec2(half, 0.0),
+            vec2(0.0, half),
+            vec2(-half, 0.0),
+        ];
+        let points = corners
+            .iter()
+            .map(|corner| format!("{} {}", ${v}at.x + corner.x, ${v}at.y + corner.y))
+            .collect::<Vec<String>>()
+            .join(" ");
+        ${!nodes}.push(Node {
+            tag: "polyline".to_string(),
+            attrs: vec![
+                ("points".to_string(), points),
+                ("stroke".to_string(), "black".to_string()),
+                ("fill".to_string(), "transparent".to_string()),
+                ("stroke-width".to_string(), "1".to_string()),
+            ],
+            text: String::new(),
+            bounds: Rect::default(),
+            parent: None,
+            src: None,
+        });
+    }
+    // an initial or final node's circles: (r, fill)
+    let ${v}circles: &[(f32, &str)] = match ${!mode} {
+        6 => &[(INITIAL_R, "black")],
+        7 => &[(FINAL_DOT_R, "black"), (FINAL_RING_R, "transparent")],
+        _ => &[],
     };
-    match ${!mode} {
-        5 => {
-            let half = DECISION_HALF;
-            let corners = [
-                vec2(-half, 0.0),
-                vec2(0.0, -half),
-                vec2(half, 0.0),
-                vec2(0.0, half),
-                vec2(-half, 0.0),
-            ];
-            let points = corners
-                .iter()
-                .map(|corner| format!("{} {}", ${v}at.x + corner.x, ${v}at.y + corner.y))
-                .collect::<Vec<String>>()
-                .join(" ");
-            ${!nodes}.push(Node {
-                tag: "polyline".to_string(),
-                attrs: vec![
-                    ("points".to_string(), points),
-                    ("stroke".to_string(), "black".to_string()),
-                    ("fill".to_string(), "transparent".to_string()),
-                    ("stroke-width".to_string(), "1".to_string()),
-                ],
-                text: String::new(),
-                bounds: Rect::default(),
-                parent: None,
-                src: None,
-            });
-        }
-        6 => ${!nodes}.push(${v}circle(INITIAL_R, "black")),
-        7 => {
-            ${!nodes}.push(${v}circle(FINAL_DOT_R, "black"));
-            ${!nodes}.push(${v}circle(FINAL_RING_R, "transparent"));
-        }
-        _ => {}
+    for (r, fill) in ${v}circles.iter() {
+        ${!nodes}.push(Node {
+            tag: "circle".to_string(),
+            attrs: vec![
+                ("cx".to_string(), format!("{}", ${v}at.x)),
+                ("cy".to_string(), format!("{}", ${v}at.y)),
+                ("r".to_string(), format!("{}", r)),
+                ("fill".to_string(), fill.to_string()),
+                ("stroke".to_string(), "black".to_string()),
+                ("stroke-width".to_string(), "1".to_string()),
+            ],
+            text: String::new(),
+            bounds: Rect::default(),
+            parent: None,
+            src: None,
+        });
     }
 
 EOF

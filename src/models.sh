@@ -2,7 +2,8 @@
 
 # The app's constants and types, printed by main.sh and by the tests, so both
 # compile the snippets against the same definitions. Prints Rust items only
-# (no imports); it uses macroquad's Vec2, Rect and Color, and rstar's traits.
+# (no imports, no functions); it uses macroquad's Vec2, Rect and Color, and
+# rstar's types.
 
 cat << 'EOF'
 
@@ -97,6 +98,13 @@ const SWIMLANE_H: f32 = 300.0;
 // Esc twice drops an open edit: the second Esc must come within this many
 // seconds of the first
 const DROP_CONFIRM_SECS: f64 = 3.0;
+// a press on the canvas moved more than this many screen pixels is a drag
+// (rect-select-move.sh)
+const DRAG_PX: f32 = 4.0;
+// the rect a drag selects with: a dotted border (the old selMarker's royal
+// blue, #4169E1), its dots this many screen pixels wide
+const RECT_SELECT_COLOR: Color = Color::new(65.0 / 255.0, 105.0 / 255.0, 225.0 / 255.0, 1.0);
+const RECT_SELECT_DOT_PX: f32 = 4.0;
 // after an edit is dropped, how long the banner says so
 const DROPPED_NOTE_SECS: f64 = 5.0;
 // the one-click nodes (devbox@01c476e): a decision node's diamond reaches
@@ -112,63 +120,6 @@ const TEXT_OFFSET: Vec2 = vec2(-7.0, 3.0);
 // an editor that exits within this many seconds of starting handed the file
 // to another program (xdg-open, emacsclient -n): gram keeps watching the file
 const HANDOFF_SECS: f64 = 2.0;
-
-// the two arm ends of an arrowhead at tip, for a shaft coming from from: each
-// ARROW_ARM back along the shaft, turned 45 degrees to either side, rounded
-// to whole numbers. The first arm is the one a downward arrow has on its left.
-fn arrow_head(from: Vec2, tip: Vec2) -> (Vec2, Vec2) {
-    let shaft = tip - from;
-    if shaft.length() == 0.0 {
-        return (tip, tip);
-    }
-    let back = -shaft.normalize() * ARROW_ARM;
-    let turn = |degrees: f32| {
-        let (sin, cos) = degrees.to_radians().sin_cos();
-        // (+ 0.0 turns a -0 into 0)
-        (tip + vec2(back.x * cos - back.y * sin, back.x * sin + back.y * cos)).round() + Vec2::ZERO
-    };
-    (turn(-45.0), turn(45.0))
-}
-
-// a number as the old web app read it (JS parseFloat): the longest number at
-// the start, after any whitespace, so "10px" is 10 and "1.5e1" is 15. A value
-// with no number at the start is 0 (JS gave NaN, or -999 for a missing
-// attribute; see PLAN.md's decisions log).
-fn js_parse_float(text: &str) -> f64 {
-    let text = text.trim_start();
-    let bytes = text.as_bytes();
-    let mut end = 0usize;
-    let mut number_end = 0usize;
-    let mut has_digits = false;
-    if end < bytes.len() && (bytes[end] == b'+' || bytes[end] == b'-') {
-        end += 1;
-    }
-    while end < bytes.len() && bytes[end].is_ascii_digit() {
-        end += 1;
-        has_digits = true;
-        number_end = end;
-    }
-    if end < bytes.len() && bytes[end] == b'.' {
-        end += 1;
-        while end < bytes.len() && bytes[end].is_ascii_digit() {
-            end += 1;
-            has_digits = true;
-            number_end = end;
-        }
-    }
-    // an exponent only counts with digits after it ("1e" is 1)
-    if has_digits && end < bytes.len() && (bytes[end] == b'e' || bytes[end] == b'E') {
-        let mut exp_end = end + 1;
-        if exp_end < bytes.len() && (bytes[exp_end] == b'+' || bytes[exp_end] == b'-') {
-            exp_end += 1;
-        }
-        while exp_end < bytes.len() && bytes[exp_end].is_ascii_digit() {
-            exp_end += 1;
-            number_end = exp_end;
-        }
-    }
-    text[..number_end].parse::<f64>().unwrap_or(0.0)
-}
 
 // svg color keywords the diagrams use, plus the common ones
 const NAMED_COLORS: [(&str, [u8; 3]); 28] = [
@@ -243,6 +194,14 @@ struct NodeSource {
 struct Selection {
     ids: Vec<usize>,
     group: Option<usize>,
+}
+
+// a press on the canvas in select mode, until the button is let go: where it
+// began (world units), and whether it has become a drag
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct RectSelect {
+    from: Vec2,
+    drag: bool,
 }
 
 // a page's undo history: snapshots of its Doc, the newest last. A change
@@ -369,6 +328,8 @@ struct Page {
     // line, arrow or rect mode's first click (world units), waiting for the
     // second
     draw_from: Option<Vec2>,
+    // a press in select mode: a click, or a drag that selects with a rect
+    rect_select: Option<RectSelect>,
     // what can be undone and redone (history-push.sh, history-step.sh)
     history: History,
     // the page as last loaded or saved: undoing back to it clears dirty
@@ -400,50 +361,13 @@ enum KeyEvent {
 
 // collects a frame's raw key events (macroquad::input::utils
 // repeat_all_miniquad_input), for keys whose release can go missing (see
-// key-presses.sh)
+// key-presses.sh). main.sh has the EventHandler macroquad calls.
 #[derive(Default)]
 struct KeyEvents {
     events: Vec<KeyEvent>,
 }
 
-impl macroquad::miniquad::EventHandler for KeyEvents {
-    fn update(&mut self) {}
-
-    fn draw(&mut self) {}
-
-    fn key_down_event(&mut self, key: KeyCode, _mods: macroquad::miniquad::KeyMods, repeat: bool) {
-        self.events.push(KeyEvent::Down { key, repeat });
-    }
-
-    fn key_up_event(&mut self, key: KeyCode, _mods: macroquad::miniquad::KeyMods) {
-        self.events.push(KeyEvent::Up { key });
-    }
-}
-
-// a node's bounds in the R-tree; id is its index in Doc.nodes
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct SpatialEntry {
-    id: usize,
-    min: [f32; 2],
-    max: [f32; 2],
-}
-
-impl rstar::RTreeObject for SpatialEntry {
-    type Envelope = rstar::AABB<[f32; 2]>;
-
-    fn envelope(&self) -> Self::Envelope {
-        rstar::AABB::from_corners(self.min, self.max)
-    }
-}
-
-impl rstar::PointDistance for SpatialEntry {
-    fn distance_2(&self, point: &[f32; 2]) -> f32 {
-        rstar::Envelope::distance_2(&rstar::RTreeObject::envelope(self), point)
-    }
-
-    fn contains_point(&self, point: &[f32; 2]) -> bool {
-        rstar::Envelope::contains_point(&rstar::RTreeObject::envelope(self), point)
-    }
-}
+// a node's bounds in the R-tree; data is its index in Doc.nodes
+type SpatialEntry = rstar::primitives::GeomWithData<rstar::primitives::Rectangle<[f32; 2]>, usize>;
 
 EOF

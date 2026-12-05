@@ -31,6 +31,13 @@ v=mn_
 export ${v}load_Text=svg_text
 export ${v}load_Doc=doc
 export ${v}load_Error=error
+export ${v}nums_Nodes=doc.nodes
+export ${v}nums_Nums=nums
+export ${v}enums_Nodes=[\&before,\&after]
+export ${v}enums_Nums=edit_nums
+export ${v}map_EditNums=edit_nums
+export ${v}map_Nums=nums
+export ${v}nudge_Nums=nums
 export ${v}rects_Nodes=doc.nodes
 export ${v}push_History=history
 export ${v}push_Doc=doc
@@ -160,6 +167,8 @@ fn a_node_edit_and_its_map_undo_as_one_step() {
     ` ./node-apply.sh ${v}apply_ `
     let after = doc.nodes[id].clone();
     let others = vec![0usize, 1, 3, 4];
+    ` ./attr-nums.sh ${v}enums_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./map.sh ${v}map_ `
     assert_eq!(attr(&doc.nodes[3], "x"), "33");
 
@@ -410,6 +419,7 @@ fn a_run_of_arrow_presses_undoes_as_one() {
     let mut stepped = false;
     let selection = Selection { ids: vec![2, 3], group: None };
     for delta in [vec2(1.0, 0.0), vec2(1.0, 0.0), vec2(0.0, -1.0)] {
+        ` ./attr-nums.sh ${v}nums_ `
         ` ./nudge.sh ${v}nudge_ `
     }
     assert_eq!(attr(&doc.nodes[2], "x"), "327");
@@ -429,13 +439,17 @@ fn a_new_selection_starts_a_new_run() {
     let mut history = History::default();
     let delta = vec2(1.0, 0.0);
     let selection = Selection { ids: vec![2], group: None };
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./nudge.sh ${v}nudge_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./nudge.sh ${v}nudge_ `
     let selection = Selection { ids: vec![0], group: None };
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./nudge.sh ${v}nudge_ `
     assert_eq!(history.undo.len(), 2);
     // back on the first selection: a new run again
     let selection = Selection { ids: vec![2], group: None };
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./nudge.sh ${v}nudge_ `
     assert_eq!(history.undo.len(), 3);
 }
@@ -452,9 +466,11 @@ fn another_change_or_an_undo_ends_the_run() {
     let selection = Selection { ids: vec![2], group: None };
 
     // a drawn line between two presses: three undo steps
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./nudge.sh ${v}nudge_ `
     ` ./history-push.sh ${v}push_ `
     draw_a_line(&mut doc, 25.0, 25.0, 25.0, 519.0);
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./nudge.sh ${v}nudge_ `
     assert_eq!(history.undo.len(), 3);
 
@@ -462,6 +478,7 @@ fn another_change_or_an_undo_ends_the_run() {
     // to before the line
     let back = true;
     ` ./history-step.sh ${v}step_ `
+    ` ./attr-nums.sh ${v}nums_ `
     ` ./nudge.sh ${v}nudge_ `
     assert_eq!(history.undo.len(), 3);
     ` ./history-step.sh ${v}step_ `
