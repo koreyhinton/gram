@@ -65,6 +65,13 @@ export ${v}rsel_Index=index
 export ${v}rsel_From=from
 export ${v}rsel_To=to
 export ${v}rsel_Selection=selection
+# the press and the release, from screen pixels onto the page (gh-21)
+export ${v}pressw_Canvas=canvas
+export ${v}pressw_Mouse=press_at
+export ${v}pressw_World=from
+export ${v}relw_Canvas=canvas
+export ${v}relw_Mouse=release_at
+export ${v}relw_World=to
 export ${v}xml_Node=\(\&doc.nodes[id]\)
 export ${v}xml_Xml=xml
 export ${v}apply_Edited=\(\&edited.nodes[0]\)
@@ -1223,4 +1230,26 @@ fn tdd_28_a_node_drawn_over_another_moves_alone() {
     assert_eq!((attr(&doc.nodes[5], "x"), attr(&doc.nodes[5], "y")), ("325", "112"));
 }
 
+// gh-21 (act.svg@a1a4829): the rect select on a scrolled page, through the
+// pan and zoom
+#[test]
+fn a_rect_select_on_a_panned_and_zoomed_canvas_selects_what_it_surrounds() {
+    let svg_text = RECT_EX;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let canvas = Canvas { offset: vec2(-40.0, 60.0), zoom: 0.5, panning: false, last_mouse: Vec2::ZERO };
+
+    // the screen points that show the corners around the action node
+    let (around_from, around_to) = around(&doc.nodes[2]);
+    let press_at = (around_from - canvas.offset) * canvas.zoom;
+    let release_at = (around_to - canvas.offset) * canvas.zoom;
+    ` ./mouse-world.sh ${v}pressw_ `
+    ` ./mouse-world.sh ${v}relw_ `
+    ` ./rect-select.sh ${v}rsel_ `
+
+    assert_eq!(selection.ids, vec![2, 4, 3]);
+}
 EOF

@@ -161,7 +161,7 @@ mutant() { MT_KINDS+=("$1"); MT_NAMES+=("$2"); MT_FILES+=("$3"); MT_SEDS+=("$4")
 tests_for() {
     case "$1" in
         src/canvas-fit.sh | src/canvas-update.sh) echo canvas ;;
-        docs/examples/pins.svg | src/add-arrow.sh | src/add-line.sh | src/add-node.sh | \
+        docs/examples/pins.svg | docs/examples/collab.svg | src/add-arrow.sh | src/add-line.sh | src/add-node.sh | \
             src/add-rect.sh | src/add-text.sh | src/models.sh) echo draw ;;
         src/draw-doc.sh) echo draw_doc ;;
         src/edit-escape.sh | src/editor-open.sh | src/editor-pick.sh | src/editor-poll.sh | \
@@ -175,6 +175,7 @@ tests_for() {
         src/selection-doc.sh | src/paste-at.sh | src/paste.sh | src/delete-selection.sh) echo clipboard ;;
         src/editor-cursor.sh | src/editor-waits.sh) echo editor ;;
         src/draw-release.sh) echo draw ;;
+        src/mouse-world.sh) echo draw select ;;
         src/arrow-delta.sh | src/map.sh | src/rect-select-move.sh | src/rect-select.sh) echo select ;;
         src/attr-nums.sh) echo svg_load ;;
         src/history-push.sh | src/history-step.sh | src/select-all.sh) echo undo ;;
@@ -201,7 +202,7 @@ for snippet in svg-load spatial-index canvas-update canvas-fit draw-grid draw-pa
     add-line history-push history-step select-all ctrl-keys add-arrow add-rect edit-escape \
     node-edit-check add-node add-text arrow-delta nudge doc-xml page-save copy-ready attr-nums \
     rect-select-move rect-select draw-rect-select selection-doc paste-at paste delete-selection \
-    editor-cursor draw-release editor-waits; do
+    editor-cursor draw-release editor-waits mouse-world; do
     mutant missing "${snippet}.sh not written" "src/${snippet}.sh" '/^cat << EOF$/,/^EOF$/d'
 done
 
@@ -415,6 +416,12 @@ mutant bug "text pairs carry the stroke change" src/map.sh \
     's/let widens = maps \&\& \${!after}\.tag != "text" \&\& dest\.tag != "text";/let widens = maps;/'
 mutant bug "the mode notice never goes away" src/mode-notice.sh \
     's/    if \${!since} < MODE_NOTICE_SECS {/    if true {/'
+# gh-21 (act.svg@a1a4829): the mouse on a panned, zoomed page
+mutant bug "the mouse ignores the pan" src/mouse-world.sh \
+    's/= \${!canvas}\.offset + \${!mouse} \/ \${!canvas}\.zoom;/= ${!mouse} \/ ${!canvas}.zoom;/'
+mutant bug "the mouse ignores the zoom" src/mouse-world.sh \
+    's/= \${!canvas}\.offset + \${!mouse} \/ \${!canvas}\.zoom;/= ${!canvas}.offset + ${!mouse};/'
+
 # act.svg@e4cea0f: a bar at the bottom for 1.4 seconds
 mutant bug "the notice stays 3 seconds" src/models.sh \
     's/^const MODE_NOTICE_SECS: f64 = 1\.4;/const MODE_NOTICE_SECS: f64 = 3.0;/' page_hud
@@ -610,6 +617,9 @@ mutant bug "the hints don't say the arrows move" src/hud-hints.sh \
 # the Pins and Connectors templates (steps 11 and 12), kept as examples
 mutant bug "the pins example lost its final node's dot" docs/examples/pins.svg \
     '/<circle cx="696" cy="131" r="6"/d'
+# the Collab add-on palette (act.svg@a1a4829, step 21)
+mutant bug "the collab example lost its dashed divider" docs/examples/collab.svg \
+    '/<line x1="110" y1="140" x2="590" y2="140"/d'
 
 # ---- save and copy the page (act.svg@df9a465, step 16) ----
 # TDDTEST19 FTR, TDDTEST20 FTR: Ctrl-S and Ctrl-Shift-C

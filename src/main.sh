@@ -198,6 +198,14 @@ export ${v}note_Note=note
 export ${v}fit_Canvas=page.canvas
 export ${v}fit_Left=TREE_W
 export ${v}pan_Canvas=page.canvas
+# the point on the page under the mouse: in the update, then for the draw
+export ${v}world_Canvas=page.canvas
+export ${v}world_Mouse=mouse
+export ${v}world_World=mouse_world
+# and where Ctrl-V pastes
+export ${v}pworld_Canvas=page.canvas
+export ${v}pworld_Mouse=Vec2::from\(mouse_position\(\)\)
+export ${v}pworld_World=paste_pos
 export ${v}grid_Canvas=page.canvas
 export ${v}page_Canvas=page.canvas
 export ${v}draw_Doc=page.doc
@@ -654,7 +662,7 @@ cat << EOF
 
                         let shapes = pasted.nodes.iter().filter(|node| SHAPE_TAGS.contains(&node.tag.as_str())).count();
                         if paste_error.is_none() && shapes > 0 {
-                            let paste_pos = page.canvas.offset + Vec2::from(mouse_position()) / page.canvas.zoom;
+                            ` ./mouse-world.sh ${v}pworld_ `
 
                             ` ./attr-nums.sh ${v}cnums_ `
                             ` ./paste-at.sh ${v}pat_ `
@@ -895,7 +903,7 @@ cat << EOF
                 // 9 text)
                 let two_clicks = [1, 2, 3, 4, 8].contains(&ws.mode);
                 let one_click = [5, 6, 7, 9].contains(&ws.mode);
-                let mouse_world = page.canvas.offset + mouse / page.canvas.zoom;
+                ` ./mouse-world.sh ${v}world_ `
                 // where a shape is drawn to this frame: a click, or the end of
                 // a drag that started one
                 let mut draw_at: Option<Vec2> = None;
@@ -973,7 +981,7 @@ cat << EOF
                     }
                 }
                 if canvas_right_click && page.error.is_none() {
-                    let world = page.canvas.offset + mouse / page.canvas.zoom;
+                    let world = mouse_world;
 
                     ` ./hit-test.sh ${v}hit_ `
                     ` ./select-group.sh ${v}group_ `
@@ -991,6 +999,9 @@ cat << EOF
                     .map(|name| name.to_string_lossy().to_string())
                     .unwrap_or_default();
 
+                // the point on the page under the mouse, for the previews
+                ` ./mouse-world.sh ${v}world_ `
+
                 // world space: the camera shows the canvas's view, y down like svg
                 let view_w = screen_width() / page.canvas.zoom;
                 let view_h = screen_height() / page.canvas.zoom;
@@ -1007,7 +1018,7 @@ cat << EOF
                 }
                 // line mode: the line so far, from its first click to the mouse
                 if [1, 2, 3, 4, 8].contains(&ws.mode) && let Some(from) = page.draw_from {
-                    let to = page.canvas.offset + mouse / page.canvas.zoom;
+                    let to = mouse_world;
                     if ws.mode == 3 || ws.mode == 4 {
                         let corner = from.min(to);
                         let size = (from - to).abs();
@@ -1020,7 +1031,7 @@ cat << EOF
                 // select mode: the rect being dragged out (in a two-click
                 // mode the press is a shape's, and the shape shows instead)
                 if ws.mode == 0 && let Some(press) = page.rect_select {
-                    let to = page.canvas.offset + mouse / page.canvas.zoom;
+                    let to = mouse_world;
 
                     ` ./draw-rect-select.sh ${v}rsdraw_ `
                 }
