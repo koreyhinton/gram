@@ -226,6 +226,15 @@ enum CtrlAction {
     Save,
     // Ctrl-Shift-C: the whole page's SVG to the clipboard
     CopyPage,
+    // Ctrl-C: the selection to the clipboard (selection-doc.sh)
+    Copy,
+    // Ctrl-X: the selection to the clipboard, then off the page
+    Cut,
+    // Ctrl-V: the clipboard onto the page at the mouse (paste.sh)
+    Paste,
+    // Backspace or Delete: the selection off the page, the clipboard left
+    // alone
+    Delete,
 }
 
 // what a node edit's file says this frame (node-edit-check.sh)
@@ -276,6 +285,9 @@ struct EditJob {
     // a node edit whose editor handed the file off and returned at once:
     // gram watches node.xml for a save instead (node-edit-check.sh)
     watching: bool,
+    // the editor runs until the file is closed (editor-waits.sh), so its
+    // exit ends the edit however soon it comes: never taken for a hand-off
+    waits: bool,
 }
 
 // one svg file: the root <svg> element's attributes, then its elements in
@@ -328,7 +340,9 @@ struct Page {
     // line, arrow or rect mode's first click (world units), waiting for the
     // second
     draw_from: Option<Vec2>,
-    // a press in select mode: a click, or a drag that selects with a rect
+    // a press in select mode: a click, or a drag that selects with a rect.
+    // In a two-click mode, the press that started a shape: a click, or a
+    // drag that draws the whole shape (draw-release.sh)
     rect_select: Option<RectSelect>,
     // what can be undone and redone (history-push.sh, history-step.sh)
     history: History,

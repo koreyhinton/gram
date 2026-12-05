@@ -341,10 +341,10 @@ fn tdd_20_ctrl_shift_c_copies_the_page() {
     ` ./doc-xml.sh ${v}dxml_ `
     assert_eq!(xml, SVG_EX);
 
-    // Ctrl-C alone is left for copying the selection (step 19)
+    // Ctrl-C alone copies the selection (step 19)
     let (ctrl, shift) = (true, false);
     ` ./ctrl-keys.sh ${v}ctrl_ `
-    assert_eq!(action, None);
+    assert_eq!(action, Some(CtrlAction::Copy));
     // and S or C without Ctrl do nothing
     let presses = vec![KeyCode::S, KeyCode::C];
     let (ctrl, shift) = (false, true);

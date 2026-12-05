@@ -110,6 +110,9 @@ tests_for() {
         src/banner.sh | src/draw-hud.sh | src/draw-page.sh | src/draw-rect-select.sh | \
             src/mode-notice.sh) echo page_hud ;;
         src/copy-ready.sh | src/doc-xml.sh | src/page-save.sh) echo save ;;
+        src/selection-doc.sh | src/paste-at.sh | src/paste.sh | src/delete-selection.sh) echo clipboard ;;
+        src/editor-cursor.sh | src/editor-waits.sh) echo editor ;;
+        src/draw-release.sh) echo draw ;;
         src/arrow-delta.sh | src/map.sh | src/rect-select-move.sh | src/rect-select.sh) echo select ;;
         src/attr-nums.sh) echo svg_load ;;
         src/history-push.sh | src/history-step.sh | src/select-all.sh) echo undo ;;
@@ -117,7 +120,7 @@ tests_for() {
             src/workspace-args.sh) echo workspace ;;
         src/hit-test.sh | src/node-xml.sh | src/spatial-index.sh) echo draw select ;;
         src/node-apply.sh) echo save select ;;
-        src/ctrl-keys.sh) echo save undo ;;
+        src/ctrl-keys.sh) echo clipboard save undo ;;
         src/mouse-rects.sh) echo draw select svg_load ;;
         src/select.sh) echo groups page_hud select ;;
         src/hud-hints.sh) echo page_hud save undo ;;
@@ -135,7 +138,8 @@ for snippet in svg-load spatial-index canvas-update canvas-fit draw-grid draw-pa
     node-apply map banner mode-notice hud-hints key-presses select-group transform-note \
     add-line history-push history-step select-all ctrl-keys add-arrow add-rect edit-escape \
     node-edit-check add-node add-text arrow-delta nudge doc-xml page-save copy-ready attr-nums \
-    rect-select-move rect-select draw-rect-select; do
+    rect-select-move rect-select draw-rect-select selection-doc paste-at paste delete-selection \
+    editor-cursor draw-release editor-waits; do
     mutant missing "${snippet}.sh not written" "src/${snippet}.sh" '/^cat << EOF$/,/^EOF$/d'
 done
 
@@ -596,9 +600,11 @@ mutant bug "the end of the file is dropped" src/doc-xml.sh \
 
 # ---- a node edit handed to an editor that returns at once (xdg-open) ----
 mutant bug "a hand-off editor ends the edit at once" src/node-edit-check.sh \
-    's/            Ok(_) if !\${!watching} \&\& \${!elapsed} >= HANDOFF_SECS => /            Ok(_) if !${!watching} => /'
+    's/            Ok(_) if !\${!watching} \&\& (\${!waits} || \${!elapsed} >= HANDOFF_SECS) => /            Ok(_) if !${!watching} => /'
 mutant bug "a slow editor that changed nothing keeps the edit open" src/node-edit-check.sh \
-    '/            Ok(_) if !\${!watching} \&\& \${!elapsed} >= HANDOFF_SECS => /d'
+    '/            Ok(_) if !\${!watching} \&\& (\${!waits} || \${!elapsed} >= HANDOFF_SECS) => /d'
+mutant bug "a waiting editor closed at once is taken for a hand-off" src/node-edit-check.sh \
+    's/(\${!waits} || \${!elapsed} >= HANDOFF_SECS)/(${!elapsed} >= HANDOFF_SECS)/'
 mutant bug "a save after a hand-off isn't read" src/node-edit-check.sh \
     's/ || (\${!watching} \&\& \${!saved});/;/'
 mutant bug "the file is read while the editor is still open" src/node-edit-check.sh \
@@ -669,6 +675,84 @@ mutant bug "a group's stroke beats a text's own fill for the selection color" sr
     's/\&\& let Some(attr) = own_color_attr\.or(inherited_color_attr)/\&\& let Some(attr) = inherited_color_attr.or(own_color_attr)/'
 mutant bug "transforms go unnoticed" src/transform-note.sh \
     's/let \${!note}: Option<String> = if \${v}transformed > 0 {/let ${!note}: Option<String> = if false {/'
+
+# ---- the desktop's editor: a waited gedit, else xdg-open ----
+mutant bug "a --wait flag isn't seen" src/editor-waits.sh \
+    's/\["--wait", "-w", "--block"\]/["-w", "--block"]/'
+mutant bug "emacsclient -n is taken to wait" src/editor-waits.sh \
+    's/(\${v}in_place \&\& !\${v}no_wait)/${v}in_place/'
+mutant bug "vim isn't known to wait" src/editor-waits.sh \
+    's/"vi", "vim", "nvim", "nano"/"vi", "nvim", "nano"/'
+mutant bug "gedit is never picked" src/editor-pick.sh \
+    's/let \${v}desktop = if \${v}gedit {/let ${v}desktop = if false {/'
+mutant bug "gedit isn't waited for" src/editor-pick.sh \
+    's/{ "gedit --wait" }/{ "gedit" }/'
+mutant bug "gedit comes before the variables" src/editor-pick.sh \
+    's/        \.find(|value| !value\.trim()\.is_empty())/        .find(|value| !value.trim().is_empty() \&\& !${v}gedit)/'
+
+# ---- node management (act.svg@31af1e4 .. @f7da138, step 19) ----
+# TDDTEST28 FIX: the old app knew a node by its place, so a node drawn over
+# another moved with it
+mutant bug "map moves every node in the edited node's place" src/map.sh \
+    's/^    for \&id in \${!others}\.iter() {$/    for id in (0..${!nodes}.len()).filter(|\&at| ${!others}.contains(\&at) || (${!nodes}[at].bounds == ${!before}.bounds \&\& ${!nodes}[at].attrs != ${!after}.attrs)).collect::<Vec<usize>>() {/'
+# TDDTEST29 FTR: copy and paste (the missing selection-doc, paste-at and paste above)
+mutant bug "Ctrl-C does nothing" src/ctrl-keys.sh \
+    '/                KeyCode::C => \${!action} = Some(CtrlAction::Copy),/d'
+mutant bug "Ctrl-V does nothing" src/ctrl-keys.sh \
+    '/                KeyCode::V => \${!action} = Some(CtrlAction::Paste),/d'
+mutant bug "a paste lands where it was copied" src/paste-at.sh \
+    's/        Some(anchor) => \${!pos}\.round() - anchor + Vec2::ZERO,/        Some(anchor) => Vec2::ZERO * anchor,/'
+mutant bug "a paste lands its first shape at the mouse" src/paste-at.sh \
+    's/        if SHAPE_TAGS\.contains(\&node\.tag\.as_str()) {/        if ${v}anchor.is_none() \&\& SHAPE_TAGS.contains(\&node.tag.as_str()) {/'
+mutant bug "a clipboard with no shapes still moves" src/paste-at.sh \
+    's/        None => Vec2::ZERO,/        None => ${!pos}.round(),/'
+mutant bug "a paste isn't selected" src/paste.sh \
+    '/            \${!selection}\.ids\.push(\${v}base + at);/d'
+mutant bug "a pasted group loses what it held" src/paste.sh \
+    's/Node { parent: node\.parent\.map(|parent| parent + \${v}base), src: None,/Node { parent: None, src: None,/'
+mutant bug "a pasted node keeps its clipboard source" src/paste.sh \
+    's/Node { parent: node\.parent\.map(|parent| parent + \${v}base), src: None,/Node { parent: node.parent.map(|parent| parent + ${v}base),/'
+mutant bug "a copy keeps the node's group" src/selection-doc.sh \
+    's/\.map(|node| Node { parent: None, src: None, \.\.node\.clone() })/.map(|node| Node { src: None, ..node.clone() })/'
+mutant bug "a copy keeps the page's source" src/selection-doc.sh \
+    's/\.map(|node| Node { parent: None, src: None, \.\.node\.clone() })/.map(|node| Node { parent: None, ..node.clone() })/'
+# TDDTEST30 FTR: cut deletes (and the missing delete-selection above)
+mutant bug "Ctrl-X does nothing" src/ctrl-keys.sh \
+    '/                KeyCode::X => \${!action} = Some(CtrlAction::Cut),/d'
+mutant bug "a delete leaves the other nodes' parents where they were" src/delete-selection.sh \
+    's/            let parent = node\.parent\.and_then(|parent| \${v}moved_to\[parent\]);/            let parent = node.parent;/'
+mutant bug "a delete keeps the selection" src/delete-selection.sh \
+    '/^    \${!selection} = Selection::default();$/d'
+mutant bug "Backspace needs Ctrl" src/ctrl-keys.sh \
+    's/        if matches!(key, KeyCode::Backspace | KeyCode::Delete) {/        if ${!ctrl} \&\& matches!(key, KeyCode::Backspace | KeyCode::Delete) {/'
+mutant bug "Delete doesn't delete" src/ctrl-keys.sh \
+    's/matches!(key, KeyCode::Backspace | KeyCode::Delete)/matches!(key, KeyCode::Backspace)/'
+# TDDTEST31 FIX: the old app found the "?" before the node's id was written
+mutant bug "the cursor lands just before the ?" src/editor-cursor.sh \
+    's/let column = before\.rsplit(.\\n.)\.next()\.unwrap_or("")\.chars()\.count() + 1;/let column = before.rsplit(\x27\\n\x27).next().unwrap_or("").chars().count();/'
+mutant bug "the cursor counts a ? in an attribute" src/editor-cursor.sh \
+    's/let \${v}text_at = \${!xml}\.find(.>.)\.map(|at| at + 1)\.unwrap_or(\${!xml}\.len());/let ${v}text_at = 0usize;/'
+mutant bug "the cursor's line is always the first" src/editor-cursor.sh \
+    's/let line = before\.matches(.\\n.)\.count() + 1;/let line = 1;/'
+mutant bug "every editor gets +line:col" src/editor-cursor.sh \
+    's/            _ => String::new(),/            _ => format!("+{}:{}", line, column),/'
+mutant bug "nano gets emacs' +line:col" src/editor-cursor.sh \
+    's/"nano" => format!("+{},{}", line, column),/"nano" => format!("+{}:{}", line, column),/'
+mutant bug "vim gets no cursor" src/editor-cursor.sh \
+    '/            "vi" | "vim" | "nvim" => /d'
+# gh-18: click-drag drawing
+mutant bug "a click ends its shape where it was let go" src/draw-release.sh \
+    's/if \${!press}\.drag \&\& \${!from}\.is_some()/if ${!from}.is_some()/'
+mutant bug "a drag doesn't end its shape" src/draw-release.sh \
+    's/{ Some(\${!pos}) } else { None }/{ None } else { None }/'
+mutant bug "a drag ends a shape whose first point was dropped" src/draw-release.sh \
+    's/if \${!press}\.drag \&\& \${!from}\.is_some()/if ${!press}.drag/'
+mutant bug "the hints don't say a drag draws" src/hud-hints.sh \
+    's/"click twice or drag: draw {}, /"click twice: draw {}, /'
+mutant bug "the hints don't say how to copy, cut and delete" src/hud-hints.sh \
+    's/arrows: move, Ctrl-C\/Ctrl-X: copy\/cut, Backspace: delete, click again/arrows: move, click again/'
+mutant bug "the hints don't say Ctrl-V pastes" src/hud-hints.sh \
+    's/its group, Ctrl-V: paste, wheel/its group, wheel/'
 
 # copy <from> <to>: the repo's scripts and crate files the tests need
 copy_repo() {

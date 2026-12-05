@@ -271,16 +271,17 @@ fn the_hints_say_how_to_edit_once_something_is_selected() {
     let selection = Selection::default();
     ` ./hud-hints.sh ${v}hints_ `
     assert!(hints.starts_with("click: select, drag: select what's inside"), "{}", hints);
+    assert!(hints.contains("Ctrl-V: paste"), "{}", hints);
 
     // Enter edits the last one selected: the rect
     let selection = Selection { ids: vec![0, 1], group: None };
     ` ./hud-hints.sh ${v}hints_ `
-    assert_eq!(hints, "Enter: edit the <rect>, arrows: move, click again: deselect, right-click: its group, Esc or an empty click: deselect all");
+    assert_eq!(hints, "Enter: edit the <rect>, arrows: move, Ctrl-C/Ctrl-X: copy/cut, Backspace: delete, click again: deselect, right-click: its group, Esc or an empty click: deselect all");
 
     // a group: the rest of it moves with the edit, and a right-click climbs
     let selection = Selection { ids: vec![0, 1], group: Some(7) };
     ` ./hud-hints.sh ${v}hints_ `
-    assert!(hints.starts_with("Enter: edit the <rect> (the group moves with it), arrows: move, right-click: the group above"), "{}", hints);
+    assert!(hints.starts_with("Enter: edit the <rect> (the group moves with it), arrows: move, Ctrl-C/Ctrl-X: copy/cut, Backspace: delete, right-click: the group above"), "{}", hints);
 }
 
 #[test]
@@ -291,7 +292,7 @@ fn the_hints_say_how_to_draw_a_line_in_line_mode() {
     let can_undo = false;
     let editing = false;
     ` ./hud-hints.sh ${v}hints_ `
-    assert!(hints.starts_with("click twice: draw a line"), "{}", hints);
+    assert!(hints.starts_with("click twice or drag: draw a line"), "{}", hints);
 }
 
 // ---- devbox@8faf51d ----
@@ -304,10 +305,10 @@ fn the_hints_say_how_to_draw_in_arrow_and_rect_mode() {
 
     let mode = 2u8;
     ` ./hud-hints.sh ${v}hints_ `
-    assert!(hints.starts_with("click twice: draw an arrow"), "{}", hints);
+    assert!(hints.starts_with("click twice or drag: draw an arrow"), "{}", hints);
     let mode = 3u8;
     ` ./hud-hints.sh ${v}hints_ `
-    assert!(hints.starts_with("click twice: draw a rect"), "{}", hints);
+    assert!(hints.starts_with("click twice or drag: draw a rect"), "{}", hints);
 }
 
 #[test]
@@ -371,8 +372,8 @@ fn the_hints_say_how_to_draw_or_place_in_modes_4_to_9() {
     let selection = Selection::default();
     let (can_undo, editing) = (false, false);
     for (mode, start) in [
-        (4u8, "click twice: draw a rounded rect"),
-        (8, "click twice: draw a fork/join bar"),
+        (4u8, "click twice or drag: draw a rounded rect"),
+        (8, "click twice or drag: draw a fork/join bar"),
         (5, "click: place a decision node"),
         (6, "click: place an initial node"),
         (7, "click: place a final node"),

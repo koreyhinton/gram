@@ -1186,4 +1186,41 @@ fn unselected_nodes_dont_move() {
     assert_eq!(attr(&doc.nodes[2], "x"), "330");
 }
 
+// TDD TEST 28 - MOVES NODE THAT OVERLAPS OTHER NODES (act.svg@31af1e4). The
+// old app kept the selection as each node's place, so a node drawn over
+// another couldn't be told from it; it gave nodes ids instead. gram keeps
+// the selection as node indexes, so only the clicked one moves.
+#[test]
+fn tdd_28_a_node_drawn_over_another_moves_alone() {
+    let svg_text = SVG_EX_9;
+    ` ./svg-load.sh ${v}load_ `
+    // rounded rect mode: one over the action node, then one at the origin
+    let (dx, dy, dw, dh) = (325.0, 112.0, 100.0, 50.0);
+    let mut from: Option<Vec2> = None;
+    let (width, radius) = ("1", "10");
+    for click in [(dx, dy), (dx + dw, dy + dh), (0.0, 0.0), (dw, dh)] {
+        let pos = vec2(click.0, click.1);
+        ` ./add-rect.sh ${v}rect_ `
+    }
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    assert_eq!(doc.nodes[5].bounds, doc.nodes[2].bounds);
+
+    // select mode: the circle, then the rect at (dx, dy): the action node,
+    // first in document order
+    let mut selection = Selection::default();
+    for click in [(375.0, 39.0), (dx, dy)] {
+        let pos = vec2(click.0, click.1);
+        ` ./hit-test.sh ${v}hit_ `
+        ` ./select.sh ${v}sel_ `
+    }
+    assert_eq!(selection.ids, vec![0, 2]);
+
+    // to the origin, the circle with it; the rect drawn over it stays
+    move_by(&mut doc, &mut selection, 0, -dx, -dy);
+    assert_eq!((attr(&doc.nodes[2], "x"), attr(&doc.nodes[2], "y")), ("0", "0"));
+    assert_eq!((attr(&doc.nodes[5], "x"), attr(&doc.nodes[5], "y")), ("325", "112"));
+}
+
 EOF

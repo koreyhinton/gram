@@ -10,14 +10,15 @@
 #   input:   Editing    bool, whether an edit is open in the editor
 #   output:  Hints      String (declared here)
 #
-# With nothing selected: how to pan, zoom, fit, select, select with a drag
-# and select a group.
+# With nothing selected: how to pan, zoom, fit, select, select with a drag,
+# select a group and paste.
 # With a selection: that Enter edits the node being edited (the last one
 # selected, named by its tag), that the arrow keys move the selection, that
-# a second click deselects a node, and that Esc or a click on empty space
-# deselects all. With a group selected: that Enter moves the group
-# and a right-click goes to the group above. In a two-click mode (1 line, 2
-# arrow, 3 rect, 4 rounded rect, 8 fork/join bar): that two clicks draw one;
+# Ctrl-C and Ctrl-X copy and cut it and Backspace deletes it, that a second
+# click deselects a node, and that Esc or a click on empty space deselects
+# all. With a group selected: that Enter moves the group and a right-click
+# goes to the group above. In a two-click mode (1 line, 2 arrow, 3 rect, 4
+# rounded rect, 8 fork/join bar): that two clicks or a drag draw one;
 # in a one-click mode (5 decision, 6 initial, 7 final node, 9 text): that a
 # click places one; either way, how to get back to select mode. With
 # something to undo, they end with ", Ctrl-Z: undo", and with unsaved
@@ -39,7 +40,7 @@ cat << EOF
     let ${!hints} = match (${v}editing_tag, ${!selection}.group) {
         _ if ${!editing} => "finish the edit in your editor, or Esc twice: drop it".to_string(),
         _ if [1, 2, 3, 4, 8].contains(&${!mode}) => format!(
-            "click twice: draw {}, Esc: drop the first click, 0: select mode, wheel: zoom, middle-drag or space+drag: pan, F: fit",
+            "click twice or drag: draw {}, Esc: drop the first click, 0: select mode, wheel: zoom, middle-drag or space+drag: pan, F: fit",
             match ${!mode} {
                 1 => "a line",
                 2 => "an arrow",
@@ -58,15 +59,15 @@ cat << EOF
             }
         ),
         (Some(tag), Some(_)) => format!(
-            "Enter: edit the <{}> (the group moves with it), arrows: move, right-click: the group above, Esc or an empty click: deselect all",
+            "Enter: edit the <{}> (the group moves with it), arrows: move, Ctrl-C/Ctrl-X: copy/cut, Backspace: delete, right-click: the group above, Esc or an empty click: deselect all",
             tag
         ),
         (Some(tag), None) => format!(
-            "Enter: edit the <{}>, arrows: move, click again: deselect, right-click: its group, Esc or an empty click: deselect all",
+            "Enter: edit the <{}>, arrows: move, Ctrl-C/Ctrl-X: copy/cut, Backspace: delete, click again: deselect, right-click: its group, Esc or an empty click: deselect all",
             tag
         ),
         (None, _) => {
-            "click: select, drag: select what's inside, right-click: its group, wheel: zoom, middle-drag or space+drag: pan, F: fit"
+            "click: select, drag: select what's inside, right-click: its group, Ctrl-V: paste, wheel: zoom, middle-drag or space+drag: pan, F: fit"
                 .to_string()
         }
     };
