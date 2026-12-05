@@ -21,6 +21,9 @@
 # under its own package name (gram-mutant) so it never touches the real
 # crate's test binaries.
 #
+# A mutant runs only the test binaries tests_for maps its files to (see
+# below), and the baseline and the "all" mutants run every one.
+#
 # Usage: tests/mutate.sh [--changed[=<ref>]] [--name <pattern>] [--list]
 #   (no options)      every mutant, then the pairing check: every test must
 #                     kill at least one mutant, or it is reported UNPAIRED and
@@ -81,7 +84,49 @@ MT_KINDS=()
 MT_NAMES=()
 MT_FILES=()
 MT_SEDS=()
-mutant() { MT_KINDS+=("$1"); MT_NAMES+=("$2"); MT_FILES+=("$3"); MT_SEDS+=("$4"); }
+MT_TESTS=()
+mutant() { MT_KINDS+=("$1"); MT_NAMES+=("$2"); MT_FILES+=("$3"); MT_SEDS+=("$4"); MT_TESTS+=("${5:-}"); }
+
+# Which tests run against a mutant. Building every test binary for every
+# mutant is slow (a snippet inlined in many test files recompiles them all,
+# twice: once broken, once put back), so a mutant runs only the test binaries
+# for the files it edits (tests_for below), the smallest ones that catch it.
+# A mutant's optional 5th argument names its test binaries instead, or "all":
+# every test binary. Those are the integration mutants, caught by the
+# happy-path flow tests that play many features together.
+
+# tests_for <file>: the test binaries (tests/<name>.rs) that cover a file
+tests_for() {
+    case "$1" in
+        src/canvas-fit.sh | src/canvas-update.sh) echo canvas ;;
+        docs/examples/pins.svg | src/add-arrow.sh | src/add-line.sh | src/add-node.sh | \
+            src/add-rect.sh | src/add-text.sh | src/models.sh) echo draw ;;
+        src/draw-doc.sh) echo draw_doc ;;
+        src/edit-escape.sh | src/editor-open.sh | src/editor-pick.sh | src/editor-poll.sh | \
+            src/file-watch.sh | src/node-edit-check.sh) echo editor ;;
+        src/draw-grid.sh) echo grid ;;
+        src/select-group.sh | src/transform-note.sh) echo groups ;;
+        src/key-presses.sh) echo keys ;;
+        src/banner.sh | src/draw-hud.sh | src/draw-page.sh | src/draw-rect-select.sh | \
+            src/mode-notice.sh) echo page_hud ;;
+        src/copy-ready.sh | src/doc-xml.sh | src/page-save.sh) echo save ;;
+        src/arrow-delta.sh | src/map.sh | src/rect-select-move.sh | src/rect-select.sh) echo select ;;
+        src/attr-nums.sh) echo svg_load ;;
+        src/history-push.sh | src/history-step.sh | src/select-all.sh) echo undo ;;
+        src/page-error.sh | src/tree-click.sh | src/tree-draw.sh | src/tree-scan.sh | \
+            src/workspace-args.sh) echo workspace ;;
+        src/hit-test.sh | src/node-xml.sh | src/spatial-index.sh) echo draw select ;;
+        src/node-apply.sh) echo save select ;;
+        src/ctrl-keys.sh) echo save undo ;;
+        src/mouse-rects.sh) echo draw select svg_load ;;
+        src/select.sh) echo groups page_hud select ;;
+        src/hud-hints.sh) echo page_hud save undo ;;
+        src/svg-load.sh) echo save select svg_load ;;
+        src/nudge.sh) echo save select undo ;;
+        # a file no mutant had yet: every test, until it gets its own line
+        *) echo all ;;
+    esac
+}
 
 # ---- not implemented: each snippet the tests inline ----
 for snippet in svg-load spatial-index canvas-update canvas-fit draw-grid draw-page \
@@ -278,8 +323,10 @@ mutant bug "an edit keeps the old tag" src/node-apply.sh \
     '/\${!target}\.tag = \${!edited}\.tag\.clone();/d'
 mutant bug "map ignores y" src/map.sh \
     's/let \${v}dy = \${v}spots\[1\]\.1 - \${v}spots\[0\]\.1;/let ${v}dy = 0.0f64;/'
+# an integration mutant: the happy path from a click to a mapped edit
+# (a_node_edit_round_trip_moves_the_selection_together) catches it too
 mutant bug "map skips polylines" src/map.sh \
-    's/if maps \&\& is_polyline \&\& name == "points" {/if false {/'
+    's/if maps \&\& is_polyline \&\& name == "points" {/if false {/' all
 mutant bug "map ignores stroke-width" src/map.sh \
     's/if widens \&\& name == "stroke-width" {/if false {/'
 mutant bug "a circle's anchor is read as x, y" src/map.sh \
@@ -528,8 +575,10 @@ mutant bug "a node doesn't remember its text" src/svg-load.sh \
     '/            src\.text = node\.text\.clone();/d'
 mutant bug "unchanged start tags are written fresh" src/doc-xml.sh \
     's/            \&\& src\.attrs == node\.attrs/            \&\& false/'
+# an integration mutant: the happy path from opening a file to saving an
+# edit over it (tdd_19_ctrl_s_saves_the_page) catches it too
 mutant bug "a changed node is written as it was" src/doc-xml.sh \
-    '/            \&\& src\.attrs == node\.attrs/d'
+    '/            \&\& src\.attrs == node\.attrs/d' all
 mutant bug "an edited text keeps its old text" src/doc-xml.sh \
     's/Some(src) if src\.tag == closing\.tag \&\& src\.text == closing\.text => /Some(src) if src.tag == closing.tag => /'
 mutant bug "a renamed group keeps its old end tag" src/doc-xml.sh \
@@ -638,19 +687,43 @@ copy_repo() {
     [[ -f "$2/src/main.rs" ]] || echo 'fn main() {}' > "$2/src/main.rs"
 }
 
-# run_tests <log>: generate every test into the mutant crate (rewriting a file
-# only if it changed, so cargo skips the rest) and run them all
+# run_tests <log> <tests>: generate the given test binaries' files into the
+# mutant crate (rewriting a file only if it changed, so cargo skips the
+# rest) and run them. <tests> is "all" (every test binary) or test binary
+# names (tests/<name>.rs).
 run_tests() {
-    local f name out
+    local f name out args=()
     for f in "${RN_CRATE}/tests/"*.test.sh; do
         name=$(basename "${f}" .test.sh)
-        out="${RN_CRATE}/tests/${name//-/_}.rs"
+        name="${name//-/_}"
+        if [[ "$2" != all ]] && ! [[ " $2 " == *" ${name} "* ]]; then
+            continue
+        fi
+        out="${RN_CRATE}/tests/${name}.rs"
         "${f}" > "${out}.new" 2>> "$1" || return 3
         if cmp -s "${out}.new" "${out}"; then rm "${out}.new"; else mv "${out}.new" "${out}"; fi
     done
-    (cd "${RN_CRATE}" && cargo test --test '*' --no-run -q) >> "$1" 2>&1 || return 2
-    (cd "${RN_CRATE}" && cargo test --test '*' --no-fail-fast -q) >> "$1" 2>&1 || return 1
+    if [[ "$2" == all ]]; then
+        args=(--test '*')
+    else
+        for name in $2; do args+=(--test "${name}"); done
+    fi
+    (cd "${RN_CRATE}" && cargo test "${args[@]}" --no-run -q) >> "$1" 2>&1 || return 2
+    (cd "${RN_CRATE}" && cargo test "${args[@]}" --no-fail-fast -q) >> "$1" 2>&1 || return 1
     return 0
+}
+
+# mutant_tests <i>: the tests to run against mutant i
+mutant_tests() {
+    local file names=""
+    if [[ -n "${MT_TESTS[$1]}" ]]; then
+        echo "${MT_TESTS[$1]}"
+        return
+    fi
+    for file in ${MT_FILES[$1]}; do
+        names+=" $(tests_for "${file}")"
+    done
+    echo "${names}" | tr ' ' '\n' | grep -v '^$' | sort -u | paste -sd ' '
 }
 
 # ---- which mutants run ----
@@ -701,7 +774,7 @@ if [[ -n "${RN_NAME}" ]]; then
 fi
 if [[ ${RN_LIST} -eq 1 ]]; then
     for i in "${RN_SELECTED[@]}"; do
-        printf '%-8s %s  (%s)\n' "${MT_KINDS[$i]}" "${MT_NAMES[$i]}" "${MT_FILES[$i]}"
+        printf '%-8s %s  (%s: %s)\n' "${MT_KINDS[$i]}" "${MT_NAMES[$i]}" "${MT_FILES[$i]}" "$(mutant_tests "${i}")"
     done
     echo "${#RN_SELECTED[@]} of ${#MT_NAMES[@]} mutants"
     exit 0
@@ -718,7 +791,7 @@ fi
 
 # the real code must pass first, or every mutant would look killed
 copy_repo "${RN_DIR}" "${RN_CRATE}"
-run_tests "${RN_LOGS}/baseline.log"
+run_tests "${RN_LOGS}/baseline.log" all
 if [[ $? -ne 0 ]]; then
     cat "${RN_LOGS}/baseline.log" >&2
     echo "baseline: the unmutated app fails its tests, fix that first" >&2
@@ -746,7 +819,7 @@ for i in "${RN_SELECTED[@]}"; do
         continue
     fi
 
-    run_tests "${log}"
+    run_tests "${log}" "$(mutant_tests "${i}")"
     ec=$?
     # cargo prints "---- <test> stdout ----" before each failing test's output
     killers=$(sed -n 's/^---- \([a-z0-9_]*\) stdout ----$/\1/p' "${log}" | sort -u | paste -sd ',' | sed 's/,/, /g')
