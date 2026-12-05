@@ -29,7 +29,11 @@ export ${v}index_Doc=doc
 export ${v}index_Index=index
 
 # the editor
+export ${v}pick_Search=std::env::var_os\(\"PATH\"\)
 export ${v}pick_Editor=editor
+# whether the editor's exit ends the edit, however soon
+export ${v}waits_Editor=editor
+export ${v}waits_Waits=waits
 export ${v}open_Editor=\&editor
 export ${v}open_Path=path.as_path\(\)
 export ${v}open_Child=child
@@ -46,6 +50,7 @@ export ${v}check_Exited=exited
 export ${v}check_Elapsed=elapsed
 export ${v}check_Saved=changed
 export ${v}check_Watching=job.watching
+export ${v}check_Waits=job.waits
 export ${v}check_Outcome=outcome
 
 # a node edit: the node out as XML, the edit back in, carried over to the
@@ -147,6 +152,42 @@ export ${v}step_Dirty=page.dirty
 export ${v}step_Stepped=stepped
 export ${v}all_Doc=page.doc
 export ${v}all_Selection=page.selection
+# Ctrl-C, Ctrl-X: the selection as an svg for the clipboard
+export ${v}sdoc_Doc=\(\&page.doc\)
+export ${v}sdoc_Selection=\(\&page.selection\)
+export ${v}sdoc_Clip=clip_doc
+export ${v}cxml_Doc=\(\&clip_doc\)
+export ${v}cxml_Xml=clip_xml
+# Ctrl-X, Backspace, Delete
+export ${v}del_Doc=page.doc
+export ${v}del_Selection=page.selection
+# Ctrl-V: the clipboard's svg, moved to the mouse, onto the page
+export ${v}cload_Text=clip_text
+export ${v}cload_Doc=pasted
+export ${v}cload_Error=paste_error
+export ${v}cnums_Nodes=pasted.nodes
+export ${v}cnums_Nums=paste_nums
+export ${v}pat_Pasted=\(\&pasted\)
+export ${v}pat_Nums=paste_nums
+export ${v}pat_Pos=paste_pos
+export ${v}pat_Delta=paste_delta
+export ${v}pnudge_History=paste_history
+export ${v}pnudge_Doc=pasted
+export ${v}pnudge_Selection=paste_all
+export ${v}pnudge_Delta=paste_delta
+export ${v}pnudge_Nums=paste_nums
+export ${v}paste_Pasted=\(\&pasted\)
+export ${v}paste_Doc=page.doc
+export ${v}paste_Selection=page.selection
+# a new text opens with the cursor on its "?"
+export ${v}cur_Editor=editor
+export ${v}cur_Xml=xml
+export ${v}cur_Command=editor_at
+# a drag in a two-click mode draws the whole shape
+export ${v}drel_Press=press
+export ${v}drel_From=page.draw_from
+export ${v}drel_Pos=mouse_world
+export ${v}drel_End=draw_end
 export ${v}ctrl_Presses=presses
 export ${v}ctrl_Ctrl=ctrl
 export ${v}ctrl_Shift=shift
@@ -395,7 +436,7 @@ cat << EOF
                     reload = changed;
                     // stop with the editor, unless it handed the file off and
                     // returned at once; then keep watching until Esc
-                    done = exited && job.error.is_none() && get_time() - job.started > HANDOFF_SECS;
+                    done = exited && job.error.is_none() && (job.waits || get_time() - job.started > HANDOFF_SECS);
                 }
             }
 
@@ -561,7 +602,81 @@ cat << EOF
                         let name = page.path.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default();
                         copy_pending = Some((page_xml, name));
                     }
-                    None => {}
+                    // the selection to the clipboard, once the chord is let
+                    // go; a cut then takes it off the page
+                    Some(CtrlAction::Copy) | Some(CtrlAction::Cut) if !page.selection.ids.is_empty() => {
+                        ` ./selection-doc.sh ${v}sdoc_ `
+                        ` ./doc-xml.sh ${v}cxml_ `
+
+                        let count = clip_doc.nodes.len();
+                        copy_pending = Some((clip_xml, format!("{} node{}", count, if count == 1 { "" } else { "s" })));
+                        if ctrl_action == Some(CtrlAction::Cut) {
+                            ` ./history-push.sh ${v}push_ `
+                            ` ./delete-selection.sh ${v}del_ `
+                            ` ./attr-nums.sh ${v}pnums_ `
+                            ` ./mouse-rects.sh ${v}prects_ `
+                            ` ./spatial-index.sh ${v}pindex_ `
+
+                            page.index = index;
+                            page.dirty = true;
+                        }
+                    }
+                    // Backspace or Delete: off the page, the clipboard left alone
+                    Some(CtrlAction::Delete) if !page.selection.ids.is_empty() => {
+                        ` ./history-push.sh ${v}push_ `
+                        ` ./delete-selection.sh ${v}del_ `
+                        ` ./attr-nums.sh ${v}pnums_ `
+                        ` ./mouse-rects.sh ${v}prects_ `
+                        ` ./spatial-index.sh ${v}pindex_ `
+
+                        page.index = index;
+                        page.dirty = true;
+                    }
+                    // the clipboard's svg onto the page, its last shape at
+                    // the mouse, selected
+                    Some(CtrlAction::Paste) => {
+                        #[cfg(not(target_arch = "wasm32"))]
+                        let read: Result<String, String> = {
+                            if clipboard.is_none() {
+                                clipboard = arboard::Clipboard::new().ok();
+                            }
+                            match clipboard.as_mut() {
+                                Some(board) => board.get_text().map_err(|err| err.to_string()),
+                                None => Err("no system clipboard".to_string()),
+                            }
+                        };
+                        #[cfg(target_arch = "wasm32")]
+                        let read: Result<String, String> =
+                            macroquad::miniquad::window::clipboard_get().ok_or_else(|| "the clipboard is empty".to_string());
+                        let clip_text = read.unwrap_or_else(|err| err);
+
+                        ` ./svg-load.sh ${v}cload_ `
+
+                        let shapes = pasted.nodes.iter().filter(|node| SHAPE_TAGS.contains(&node.tag.as_str())).count();
+                        if paste_error.is_none() && shapes > 0 {
+                            let paste_pos = page.canvas.offset + Vec2::from(mouse_position()) / page.canvas.zoom;
+
+                            ` ./attr-nums.sh ${v}cnums_ `
+                            ` ./paste-at.sh ${v}pat_ `
+
+                            // move the pasted page on its own, before it joins
+                            let mut paste_history = History::default();
+                            let paste_all = Selection { ids: (0..pasted.nodes.len()).collect(), group: None };
+
+                            ` ./nudge.sh ${v}pnudge_ `
+                            ` ./history-push.sh ${v}push_ `
+                            ` ./paste.sh ${v}paste_ `
+                            ` ./attr-nums.sh ${v}pnums_ `
+                            ` ./mouse-rects.sh ${v}prects_ `
+                            ` ./spatial-index.sh ${v}pindex_ `
+
+                            page.index = index;
+                            page.dirty = true;
+                        } else {
+                            news = Some(("nothing to paste: the clipboard holds no svg shapes".to_string(), get_time()));
+                        }
+                    }
+                    _ => {}
                 }
             }
 
@@ -623,9 +738,11 @@ cat << EOF
                 let path = job.path.clone();
 
                 ` ./editor-pick.sh ${v}pick_ `
+                ` ./editor-waits.sh ${v}waits_ `
                 ` ./editor-open.sh ${v}open_ `
 
                 job.child = child;
+                job.waits = waits;
                 job.error = open_error;
                 job.started = get_time();
                 job.watching = false;
@@ -671,6 +788,17 @@ cat << EOF
                 let written = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&path, &xml));
 
                 ` ./editor-pick.sh ${v}pick_ `
+
+                // a new text opens with the cursor on its "?"
+                let editor = if open_new_text {
+                    ` ./editor-cursor.sh ${v}cur_ `
+
+                    editor_at
+                } else {
+                    editor
+                };
+
+                ` ./editor-waits.sh ${v}waits_ `
                 ` ./editor-open.sh ${v}open_ `
 
                 lost_releases = get_keys_down().into_iter().collect();
@@ -686,6 +814,7 @@ cat << EOF
                     started: get_time(),
                     warned_at: None,
                     watching: false,
+                    waits,
                 });
             }
 
@@ -704,6 +833,7 @@ cat << EOF
                     let path = ws.pages[job_page].path.clone();
 
                     ` ./editor-pick.sh ${v}pick_ `
+                    ` ./editor-waits.sh ${v}waits_ `
                     ` ./editor-open.sh ${v}open_ `
 
                     lost_releases = get_keys_down().into_iter().collect();
@@ -719,6 +849,7 @@ cat << EOF
                         started: get_time(),
                         warned_at: None,
                         watching: false,
+                        waits,
                     };
                     // the first look, so only later saves count
                     {
@@ -759,12 +890,51 @@ cat << EOF
 
                 // a press starts a click or a rect select; in a drawing mode
                 // it starts or ends a shape (1 line, 2 arrow,
-                // 3 rect, 4 rounded rect, 8 fork/join bar) or places one
-                // (5 decision, 6 initial, 7 final node, 9 text)
+                // 3 rect, 4 rounded rect, 8 fork/join bar: two clicks, or a
+                // drag) or places one (5 decision, 6 initial, 7 final node,
+                // 9 text)
                 let two_clicks = [1, 2, 3, 4, 8].contains(&ws.mode);
                 let one_click = [5, 6, 7, 9].contains(&ws.mode);
+                let mouse_world = page.canvas.offset + mouse / page.canvas.zoom;
+                // where a shape is drawn to this frame: a click, or the end of
+                // a drag that started one
+                let mut draw_at: Option<Vec2> = None;
                 if canvas_click && page.error.is_none() && (two_clicks || one_click) {
-                    let world = page.canvas.offset + mouse / page.canvas.zoom;
+                    draw_at = Some(mouse_world);
+                    // a shape's first press may become a drag that draws it whole
+                    if two_clicks && page.draw_from.is_none() {
+                        page.rect_select = Some(RectSelect { from: mouse_world, drag: false });
+                    }
+                } else if canvas_click && page.error.is_none() {
+                    page.rect_select = Some(RectSelect { from: mouse_world, drag: false });
+                }
+                // while the button is down, moving far enough makes it a drag
+                if editing {
+                    page.rect_select = None;
+                }
+                if let Some(press) = page.rect_select.as_mut() {
+                    ` ./rect-select-move.sh ${v}rsmove_ `
+                }
+                // let go: a drag selects the shapes inside its rect (or, in a
+                // two-click mode, ends the shape); a click selects or
+                // deselects the node under it
+                if !is_mouse_button_down(MouseButton::Left)
+                    && let Some(press) = page.rect_select.take()
+                {
+                    if two_clicks {
+                        ` ./draw-release.sh ${v}drel_ `
+
+                        draw_at = draw_end;
+                    } else if press.drag {
+                        ` ./rect-select.sh ${v}rsel_ `
+                    } else {
+                        let world = press.from;
+
+                        ` ./hit-test.sh ${v}hit_ `
+                        ` ./select.sh ${v}sel_ `
+                    }
+                }
+                if let Some(world) = draw_at {
                     let count = page.doc.nodes.len();
                     // the click that adds a shape: the page before it can be undone back to
                     if one_click || page.draw_from.is_some() {
@@ -800,31 +970,6 @@ cat << EOF
 
                         page.index = index;
                         page.dirty = true;
-                    }
-                } else if canvas_click && page.error.is_none() {
-                    let from = page.canvas.offset + mouse / page.canvas.zoom;
-                    page.rect_select = Some(RectSelect { from, drag: false });
-                }
-                // while the button is down, moving far enough makes it a drag
-                let mouse_world = page.canvas.offset + mouse / page.canvas.zoom;
-                if editing {
-                    page.rect_select = None;
-                }
-                if let Some(press) = page.rect_select.as_mut() {
-                    ` ./rect-select-move.sh ${v}rsmove_ `
-                }
-                // let go: a drag selects the shapes inside its rect; a click
-                // selects or deselects the node under it
-                if !is_mouse_button_down(MouseButton::Left)
-                    && let Some(press) = page.rect_select.take()
-                {
-                    if press.drag {
-                        ` ./rect-select.sh ${v}rsel_ `
-                    } else {
-                        let world = press.from;
-
-                        ` ./hit-test.sh ${v}hit_ `
-                        ` ./select.sh ${v}sel_ `
                     }
                 }
                 if canvas_right_click && page.error.is_none() {
@@ -872,8 +1017,9 @@ cat << EOF
                     }
                     draw_circle(from.x, from.y, 3.0 / page.canvas.zoom, SEL_COLOR);
                 }
-                // select mode: the rect being dragged out
-                if let Some(press) = page.rect_select {
+                // select mode: the rect being dragged out (in a two-click
+                // mode the press is a shape's, and the shape shows instead)
+                if ws.mode == 0 && let Some(press) = page.rect_select {
                     let to = page.canvas.offset + mouse / page.canvas.zoom;
 
                     ` ./draw-rect-select.sh ${v}rsdraw_ `

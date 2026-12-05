@@ -27,7 +27,7 @@ Run `./build.sh` again after changing any `src/*.sh`. `src/main.rs` is generated
 
 ## Editing with Emacs
 
-gram edits text in your editor: `$GRAM_EDITOR`, else `$VISUAL`, else `$EDITOR`, else `xdg-open`. With Emacs, run the two side by side:
+gram edits text in your editor: `$GRAM_EDITOR`, else `$VISUAL`, else `$EDITOR`, else gedit (run as `gedit --wait`) when it's installed, else `xdg-open`. Set `GRAM_EDITOR` in `~/.profile` or `~/.bashrc` to choose one for gram alone. With Emacs, run the two side by side:
 
 1. Start Emacs on its own and run `M-x server-start`.
 2. Start gram, pointed at that Emacs:
@@ -40,7 +40,7 @@ gram edits text in your editor: `$GRAM_EDITOR`, else `$VISUAL`, else `$EDITOR`, 
 
 Without `M-x server-start`, emacsclient fails at once with "can't find socket", and gram shows that in its banner. `GRAM_EDITOR=emacs` needs no server, but starts a new Emacs for every edit, which you quit to finish (`C-x C-c`).
 
-With no editor set, `xdg-open` hands the node to your desktop's text editor and returns at once. gram then watches the node file instead: save it in the text editor and gram applies the edit (Esc stops watching).
+With no editor set, gram uses `gedit --wait`: save and close the tab to apply an edit, or close it without saving to drop it. Without gedit, `xdg-open` hands the node to your desktop's text editor and returns at once, so gram can't tell when you close it. It watches the node file instead: save it and gram applies the edit, or press Esc twice to stop watching.
 
 ## Using gram
 
@@ -62,12 +62,16 @@ With no editor set, `xdg-open` hands the node to your desktop's text editor and 
 | **Ctrl-A** | select every shape on the page |
 | **Ctrl-S** | save the page over its file (`*` in the tree means unsaved); untouched parts of the file stay byte for byte |
 | **Ctrl-Shift-C** | copy the whole page's SVG to the clipboard |
-| **0**–**9** | pick the mode: 0 selects. Two clicks draw: 1 a line, 2 an arrow, 3 a rect, 4 a rounded rect, 8 a fork/join bar. One click places: 5 a decision node, 6 an initial node, 7 a final node, 9 a text (it opens in your editor to type over the `?`) |
+| **Ctrl-C** | copy the selection to the clipboard, as an SVG of its own |
+| **Ctrl-X** | cut the selection: copy it, then take it off the page |
+| **Ctrl-V** | paste the clipboard's SVG, the green node's copy at the mouse and the rest around it, selected |
+| **Backspace** or **Delete** | take the selection off the page, leaving the clipboard as it was |
+| **0**–**9** | pick the mode: 0 selects. Two clicks, or a drag, draw: 1 a line, 2 an arrow, 3 a rect, 4 a rounded rect, 8 a fork/join bar. One click places: 5 a decision node, 6 an initial node, 7 a final node, 9 a text (it opens in your editor with the cursor on the `?`, in editors that take one) |
 | wheel | zoom about the cursor (over the tree: scroll it) |
 | middle-drag, or Space + drag | pan |
 | **F** or **Home** | fit the page to the window |
 
-The line above the status bar lists what applies right now. A `*` beside a file means unsaved changes; saving comes in a later step of the port (see `PLAN.md`).
+The line above the status bar lists what applies right now. A `*` beside a file means unsaved changes; Ctrl-S saves them.
 
 ## Tests
 

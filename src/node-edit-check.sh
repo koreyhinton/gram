@@ -10,11 +10,13 @@
 #   input:         Saved     bool, whether the file changed on disk this
 #                            frame (file-watch.sh)
 #   input/output:  Watching  bool, whether the editor handed the file off
+#   input:         Waits     bool, whether the editor runs until the file is
+#                            closed (editor-waits.sh)
 #   output:        Outcome   NodeEditOutcome (declared here)
 #
 # When the editor exits, the file is read: changed is Apply(text). Unchanged
-# is Unchanged, unless the editor exited within HANDOFF_SECS of starting:
-# then it handed the file to another program (xdg-open opening a text editor,
+# is Unchanged, unless the editor doesn't wait and exited within
+# HANDOFF_SECS of starting: then it handed the file to another program (xdg-open opening a text editor,
 # emacsclient -n), so Watching is set and the edit stays open. While
 # watching, the first save that changes the file is Apply(text); a save that
 # leaves it as written waits on. A file that can't be read is Failed.
@@ -22,7 +24,7 @@
 
 v=$1
 # maps
-. ${NSMAP}/bind ${v} Path Written Exited Elapsed Saved Watching Outcome
+. ${NSMAP}/bind ${v} Path Written Exited Elapsed Saved Watching Waits Outcome
 
 cat << EOF
 
@@ -33,8 +35,8 @@ cat << EOF
     if ${v}look {
         match std::fs::read_to_string(${!path}) {
             Ok(text) if text != ${!written} => ${!outcome} = NodeEditOutcome::Apply(text),
-            // unchanged, and the editor took its time: it's finished
-            Ok(_) if !${!watching} && ${!elapsed} >= HANDOFF_SECS => ${!outcome} = NodeEditOutcome::Unchanged,
+            // unchanged, and the editor waits (or took its time): it's finished
+            Ok(_) if !${!watching} && (${!waits} || ${!elapsed} >= HANDOFF_SECS) => ${!outcome} = NodeEditOutcome::Unchanged,
             // unchanged, but the editor returned at once: wait for a save
             Ok(_) => ${!watching} = true,
             Err(err) => ${!outcome} = NodeEditOutcome::Failed(err.to_string()),

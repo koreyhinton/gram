@@ -7,9 +7,10 @@
 #   input:   Shift    bool, whether a Shift key is down
 #   output:  Action   Option<CtrlAction> (declared here)
 #
-# With Ctrl down: Z undoes, Shift+Z and Y redo, A selects all, S saves, and
-# Shift+C copies the whole page (plain C is left for copying the selection,
-# step 19). Without Ctrl, or for any other key, Action is None.
+# With Ctrl down: Z undoes, Shift+Z and Y redo, A selects all, S saves,
+# Shift+C copies the whole page, C copies the selection, X cuts it and V
+# pastes. Backspace or Delete deletes the selection, Ctrl down or not. Any
+# other key, or a letter without Ctrl: Action is None.
 
 v=$1
 # maps
@@ -28,8 +29,17 @@ cat << EOF
                 KeyCode::A => ${!action} = Some(CtrlAction::SelectAll),
                 KeyCode::S => ${!action} = Some(CtrlAction::Save),
                 KeyCode::C if ${!shift} => ${!action} = Some(CtrlAction::CopyPage),
+                KeyCode::C => ${!action} = Some(CtrlAction::Copy),
+                KeyCode::X => ${!action} = Some(CtrlAction::Cut),
+                KeyCode::V => ${!action} = Some(CtrlAction::Paste),
                 _ => {}
             }
+        }
+    }
+    // Backspace and Delete need no Ctrl
+    for key in ${!presses}.iter() {
+        if matches!(key, KeyCode::Backspace | KeyCode::Delete) {
+            ${!action} = Some(CtrlAction::Delete);
         }
     }
 
