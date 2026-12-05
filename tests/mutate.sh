@@ -25,9 +25,12 @@
 # below), and the baseline and the "all" mutants run every one.
 #
 # Usage: tests/mutate.sh [--changed[=<ref>]] [--name <pattern>] [--list]
+#                       [--shard <k>/<n>] [--killers-out <file>]
+#        tests/mutate.sh --pairing <dir>
 #   (no options)      every mutant, then the pairing check: every test must
 #                     kill at least one mutant, or it is reported UNPAIRED and
-#                     the run fails. This is what CI runs.
+#                     the run fails. CI runs this split into shards, then
+#                     --pairing on what they killed.
 #   --changed[=<ref>] only the mutants your changes against <ref> (default
 #                     main, committed or not, new files too) can affect: those
 #                     on a changed src/ file, those on a snippet a changed
@@ -36,7 +39,16 @@
 #   --name <pattern>  only the mutants whose name matches the pattern (an
 #                     extended regex, any case).
 #   --list            print the mutants the other options pick, and stop.
-# With either option the pairing check is skipped, since most mutants don't run.
+#   --shard <k>/<n>   only every n-th mutant, starting at mutant k (from 0),
+#                     so n runs side by side (CI's jobs) cover every mutant
+#                     once.
+#   --killers-out <file>  write the names of the tests that killed a mutant
+#                     to <file>, one per line, for --pairing.
+#   --pairing <dir>   run no mutants: the pairing check alone, on the tests
+#                     named in every file in <dir> (the shards' --killers-out
+#                     files). Fails if any test is in none of them.
+# With --changed, --name or --shard the pairing check is skipped, since most
+# mutants don't run.
 
 if [[ "${BASH_SOURCE[0]}" != "${0}" ]]; then
     echo "Error, script must not be sourced. Run it without sourcing it" >&2
@@ -46,6 +58,9 @@ fi
 RN_CHANGED=""
 RN_NAME=""
 RN_LIST=0
+RN_SHARD=""
+RN_KILLERS_OUT=""
+RN_PAIRING=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --changed) RN_CHANGED="main" ;;
@@ -57,8 +72,20 @@ while [[ $# -gt 0 ]]; do
             ;;
         --name=*) RN_NAME="${1#--name=}" ;;
         --list) RN_LIST=1 ;;
+        --shard | --killers-out | --pairing)
+            [[ $# -ge 2 ]] || { echo "$1 needs a value" >&2; exit 2; }
+            case "$1" in
+                --shard) RN_SHARD="$2" ;;
+                --killers-out) RN_KILLERS_OUT="$2" ;;
+                --pairing) RN_PAIRING="$2" ;;
+            esac
+            shift
+            ;;
+        --shard=*) RN_SHARD="${1#--shard=}" ;;
+        --killers-out=*) RN_KILLERS_OUT="${1#--killers-out=}" ;;
+        --pairing=*) RN_PAIRING="${1#--pairing=}" ;;
         -h | --help)
-            sed -n '/^# Usage:/,/^# With either option/p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '/^# Usage:/,/^# mutants don.t run\./p' "$0" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *)
@@ -69,8 +96,43 @@ while [[ $# -gt 0 ]]; do
     shift
 done
 
+if [[ -n "${RN_SHARD}" ]] && ! [[ "${RN_SHARD}" =~ ^([0-9]+)/([1-9][0-9]*)$ && ${BASH_REMATCH[1]} -lt ${BASH_REMATCH[2]} ]]; then
+    echo "--shard needs <k>/<n> with 0 <= k < n, such as 0/4: ${RN_SHARD}" >&2
+    exit 2
+fi
+
+# paths given relative to where the script was run from
+[[ -n "${RN_KILLERS_OUT}" && "${RN_KILLERS_OUT}" != /* ]] && RN_KILLERS_OUT="${PWD}/${RN_KILLERS_OUT}"
+[[ -n "${RN_PAIRING}" && "${RN_PAIRING}" != /* ]] && RN_PAIRING="${PWD}/${RN_PAIRING}"
+
 RN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${RN_DIR}" || exit 1
+
+# pairing_check <killers>: every test must be among <killers> (test names, one
+# per line), the tests that made a mutant fail. A test no mutant can fail
+# isn't known to catch anything. Kills by a compile error name no test, so
+# they don't count here. Prints each unpaired test, and sets RN_UNPAIRED to
+# how many there are.
+pairing_check() {
+    local test_name unpaired=0
+    for test_name in $(grep -h -A1 '^#\[test\]' tests/*.test.sh | sed -n 's/^fn \([a-z0-9_]*\)().*/\1/p' | sort -u); do
+        if ! echo "$1" | grep -qx "${test_name}"; then
+            echo "UNPAIRED  ${test_name}: no mutant makes it fail"
+            unpaired=$((unpaired + 1))
+        fi
+    done
+    echo "pairing: ${unpaired} unpaired test(s)"
+    RN_UNPAIRED=${unpaired}
+}
+
+# --pairing: the shards' kill lists, checked together; no mutants run
+if [[ -n "${RN_PAIRING}" ]]; then
+    [[ -d "${RN_PAIRING}" ]] || { echo "--pairing: no such directory: ${RN_PAIRING}" >&2; exit 2; }
+    pairing_check "$(find "${RN_PAIRING}" -type f -exec cat {} +)"
+    [[ ${RN_UNPAIRED} -eq 0 ]]
+    exit
+fi
+
 . ./orc-env.sh || exit 1
 
 RN_CRATE="${RN_DIR}/target/mutants/crate"
@@ -99,7 +161,7 @@ mutant() { MT_KINDS+=("$1"); MT_NAMES+=("$2"); MT_FILES+=("$3"); MT_SEDS+=("$4")
 tests_for() {
     case "$1" in
         src/canvas-fit.sh | src/canvas-update.sh) echo canvas ;;
-        docs/examples/pins.svg | src/add-arrow.sh | src/add-line.sh | src/add-node.sh | \
+        docs/examples/pins.svg | docs/examples/collab.svg | src/add-arrow.sh | src/add-line.sh | src/add-node.sh | \
             src/add-rect.sh | src/add-text.sh | src/models.sh) echo draw ;;
         src/draw-doc.sh) echo draw_doc ;;
         src/edit-escape.sh | src/editor-open.sh | src/editor-pick.sh | src/editor-poll.sh | \
@@ -113,6 +175,7 @@ tests_for() {
         src/selection-doc.sh | src/paste-at.sh | src/paste.sh | src/delete-selection.sh) echo clipboard ;;
         src/editor-cursor.sh | src/editor-waits.sh) echo editor ;;
         src/draw-release.sh) echo draw ;;
+        src/mouse-world.sh) echo draw select ;;
         src/arrow-delta.sh | src/map.sh | src/rect-select-move.sh | src/rect-select.sh) echo select ;;
         src/attr-nums.sh) echo svg_load ;;
         src/history-push.sh | src/history-step.sh | src/select-all.sh) echo undo ;;
@@ -139,7 +202,7 @@ for snippet in svg-load spatial-index canvas-update canvas-fit draw-grid draw-pa
     add-line history-push history-step select-all ctrl-keys add-arrow add-rect edit-escape \
     node-edit-check add-node add-text arrow-delta nudge doc-xml page-save copy-ready attr-nums \
     rect-select-move rect-select draw-rect-select selection-doc paste-at paste delete-selection \
-    editor-cursor draw-release editor-waits; do
+    editor-cursor draw-release editor-waits mouse-world; do
     mutant missing "${snippet}.sh not written" "src/${snippet}.sh" '/^cat << EOF$/,/^EOF$/d'
 done
 
@@ -353,6 +416,27 @@ mutant bug "text pairs carry the stroke change" src/map.sh \
     's/let widens = maps \&\& \${!after}\.tag != "text" \&\& dest\.tag != "text";/let widens = maps;/'
 mutant bug "the mode notice never goes away" src/mode-notice.sh \
     's/    if \${!since} < MODE_NOTICE_SECS {/    if true {/'
+# ---- fix draw tests (act.svg@606a68a, step 22, gh-20) ----
+# TDDTEST3 FIX: a drawn line starts exactly at the press (the old live line
+# began 5 past it)
+mutant bug "a line starts 5 past the press" src/add-line.sh \
+    's/        None => \${!from} = Some(\${v}at),/        None => ${!from} = Some(${v}at + vec2(5.0, 5.0)),/'
+# TDDTEST25 FIX: a drag reaches the page's bottom right (the old mousemove
+# stopped following at 700)
+mutant bug "a drag stops following at 700" src/draw-release.sh \
+    's/{ Some(\${!pos}) }/{ Some(${!pos}.min(vec2(700.0, 700.0))) }/' "draw select"
+
+# gh-21 (act.svg@a1a4829): the mouse on a panned, zoomed page
+mutant bug "the mouse ignores the pan" src/mouse-world.sh \
+    's/= \${!canvas}\.offset + \${!mouse} \/ \${!canvas}\.zoom;/= ${!mouse} \/ ${!canvas}.zoom;/'
+mutant bug "the mouse ignores the zoom" src/mouse-world.sh \
+    's/= \${!canvas}\.offset + \${!mouse} \/ \${!canvas}\.zoom;/= ${!canvas}.offset + ${!mouse};/'
+
+# act.svg@e4cea0f: a bar at the bottom for 1.4 seconds
+mutant bug "the notice stays 3 seconds" src/models.sh \
+    's/^const MODE_NOTICE_SECS: f64 = 1\.4;/const MODE_NOTICE_SECS: f64 = 3.0;/' page_hud
+mutant bug "the notice sits at the top" src/mode-notice.sh \
+    's/        let top = screen_height() - 64\.0 - bar_h;/        let top = 0.0;/'
 mutant bug "every mode says Select Mode" src/mode-notice.sh \
     's/        let text = match \${!mode} {/        let text = match 0u8 {/'
 
@@ -543,6 +627,9 @@ mutant bug "the hints don't say the arrows move" src/hud-hints.sh \
 # the Pins and Connectors templates (steps 11 and 12), kept as examples
 mutant bug "the pins example lost its final node's dot" docs/examples/pins.svg \
     '/<circle cx="696" cy="131" r="6"/d'
+# the Collab add-on palette (act.svg@a1a4829, step 21)
+mutant bug "the collab example lost its dashed divider" docs/examples/collab.svg \
+    '/<line x1="110" y1="140" x2="590" y2="140"/d'
 
 # ---- save and copy the page (act.svg@df9a465, step 16) ----
 # TDDTEST19 FTR, TDDTEST20 FTR: Ctrl-S and Ctrl-Shift-C
@@ -761,6 +848,10 @@ copy_repo() {
     # its own package name, so its builds never overwrite the real crate's in
     # the shared target directory (same name, same version, same hashes)
     sed -i 's/^name = "gram"$/name = "gram-mutant"/' "$2/Cargo.toml"
+    # a workspace of its own: it sits inside the repo (target/mutants), so
+    # cargo would otherwise take the repo's Cargo.toml for its workspace, and
+    # that fails to load where src/main.rs isn't generated (CI's shards)
+    printf '\n[workspace]\n' >> "$2/Cargo.toml"
     rm -f "$2/src/"*.sh
     cp "$1/src/"*.sh "$2/src/"
     cp "$1/tests/"*.test.sh "$2/tests/"
@@ -856,6 +947,13 @@ if [[ -n "${RN_NAME}" ]]; then
     done
     RN_SELECTED=("${rn_kept[@]}")
 fi
+if [[ -n "${RN_SHARD}" ]]; then
+    rn_kept=()
+    for i in "${RN_SELECTED[@]}"; do
+        [[ $((i % ${RN_SHARD#*/})) -eq ${RN_SHARD%/*} ]] && rn_kept+=("${i}")
+    done
+    RN_SELECTED=("${rn_kept[@]}")
+fi
 if [[ ${RN_LIST} -eq 1 ]]; then
     for i in "${RN_SELECTED[@]}"; do
         printf '%-8s %s  (%s: %s)\n' "${MT_KINDS[$i]}" "${MT_NAMES[$i]}" "${MT_FILES[$i]}" "$(mutant_tests "${i}")"
@@ -863,10 +961,12 @@ if [[ ${RN_LIST} -eq 1 ]]; then
     echo "${#RN_SELECTED[@]} of ${#MT_NAMES[@]} mutants"
     exit 0
 fi
+# the kill list starts empty, so a shard with nothing to run still leaves one
+[[ -n "${RN_KILLERS_OUT}" ]] && : > "${RN_KILLERS_OUT}"
 RN_FILTERED=0
-[[ -n "${RN_CHANGED}${RN_NAME}" ]] && RN_FILTERED=1
+[[ -n "${RN_CHANGED}${RN_NAME}${RN_SHARD}" ]] && RN_FILTERED=1
 if [[ ${RN_FILTERED} -eq 1 ]]; then
-    echo "running ${#RN_SELECTED[@]} of ${#MT_NAMES[@]} mutants${RN_CHANGED:+ (changed against ${RN_CHANGED})}${RN_NAME:+ (name matching ${RN_NAME})}"
+    echo "running ${#RN_SELECTED[@]} of ${#MT_NAMES[@]} mutants${RN_CHANGED:+ (changed against ${RN_CHANGED})}${RN_NAME:+ (name matching ${RN_NAME})}${RN_SHARD:+ (shard ${RN_SHARD})}"
     if [[ ${#RN_SELECTED[@]} -eq 0 ]]; then
         echo "no mutants to run"
         exit 0
@@ -929,18 +1029,12 @@ copy_repo "${RN_DIR}" "${RN_CRATE}"
 
 echo "${#RN_SELECTED[@]} mutants, $((${#RN_SELECTED[@]} - RN_BAD)) killed, ${RN_BAD} not"
 
+# the tests that killed a mutant, for a later --pairing
+[[ -n "${RN_KILLERS_OUT}" ]] && echo "${RN_KILLERS}" | grep -v '^$' | sort -u > "${RN_KILLERS_OUT}"
+
 # ---- pairing: every test kills at least one mutant (full runs only) ----
-# A test no mutant can fail isn't known to catch anything. Kills by a compile
-# error name no test, so they don't count here.
 if [[ ${RN_FILTERED} -eq 0 ]]; then
-    rn_unpaired=0
-    for test_name in $(grep -h -A1 '^#\[test\]' tests/*.test.sh | sed -n 's/^fn \([a-z0-9_]*\)().*/\1/p' | sort -u); do
-        if ! echo "${RN_KILLERS}" | grep -qx "${test_name}"; then
-            echo "UNPAIRED  ${test_name}: no mutant makes it fail"
-            rn_unpaired=$((rn_unpaired + 1))
-        fi
-    done
-    echo "pairing: ${rn_unpaired} unpaired test(s)"
-    RN_BAD=$((RN_BAD + rn_unpaired))
+    pairing_check "${RN_KILLERS}"
+    RN_BAD=$((RN_BAD + RN_UNPAIRED))
 fi
 [[ ${RN_BAD} -eq 0 ]]

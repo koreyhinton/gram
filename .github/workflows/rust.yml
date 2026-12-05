@@ -1,4 +1,7 @@
-# Generates main.rs and the tests from bash with orc, then runs the tests
+# Generates main.rs and the tests from bash with orc, then runs the tests.
+# The mutation run is the slow part, so it's split across parallel jobs
+# (tests/mutate.sh --shard), and a last job checks that every test killed a
+# mutant in one of them (--pairing).
 
 name: Rust CI
 
@@ -8,11 +11,12 @@ on:
   pull_request:
     branches: [ "main" ]
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  rust:
-
+  test:
     runs-on: ubuntu-latest
-
     steps:
     # build.sh and test.sh expect orc cloned next to this repo (../orc), at
     # the core version orc-env.sh asks for; bump both together
@@ -26,12 +30,71 @@ jobs:
         repository: koreyhinton/orc
         ref: core/v0.2.0
         path: orc
+    # the dependencies (macroquad, quick-xml, rstar, arboard), built once on
+    # main and reused by every job
+    - name: cache the dependencies using Swatinem/rust-cache@v2
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: gram
+        shared-key: gram
+        save-if: ${{ github.ref == 'refs/heads/main' }}
     # the tests stub every macroquad draw and input call, so they need no
     # window or display
     - name: run tests
       working-directory: ./gram
       run: ./test.sh
-    # each mutant breaks or removes one piece of the app; a test must fail on it
-    - name: run mutation tests
+
+  # each mutant breaks or removes one piece of the app; a test must fail on
+  # it. Each shard runs every 4th mutant, and keeps the tests that killed one.
+  mutants:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+    - name: checkout gram using actions/checkout@v4
+      uses: actions/checkout@v4
+      with:
+        path: gram
+    - name: checkout orc using actions/checkout@v4
+      uses: actions/checkout@v4
+      with:
+        repository: koreyhinton/orc
+        ref: core/v0.2.0
+        path: orc
+    - name: cache the dependencies using Swatinem/rust-cache@v2
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: gram
+        shared-key: gram
+        save-if: false
+    - name: run mutation tests, shard ${{ matrix.shard }} of 4
       working-directory: ./gram
-      run: ./tests/mutate.sh
+      run: ./tests/mutate.sh --shard ${{ matrix.shard }}/4 --killers-out killers-${{ matrix.shard }}.txt
+    - name: keep the tests that killed a mutant using actions/upload-artifact@v4
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: killers-${{ matrix.shard }}
+        path: gram/killers-${{ matrix.shard }}.txt
+        if-no-files-found: error
+
+  # every test must have killed a mutant in some shard
+  pairing:
+    needs: mutants
+    runs-on: ubuntu-latest
+    steps:
+    - name: checkout gram using actions/checkout@v4
+      uses: actions/checkout@v4
+      with:
+        path: gram
+    - name: collect the shards' killers using actions/download-artifact@v4
+      uses: actions/download-artifact@v4
+      with:
+        pattern: killers-*
+        path: killers
+        merge-multiple: true
+    - name: check that every test killed a mutant
+      working-directory: ./gram
+      run: ./tests/mutate.sh --pairing ../killers
