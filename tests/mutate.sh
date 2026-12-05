@@ -416,6 +416,16 @@ mutant bug "text pairs carry the stroke change" src/map.sh \
     's/let widens = maps \&\& \${!after}\.tag != "text" \&\& dest\.tag != "text";/let widens = maps;/'
 mutant bug "the mode notice never goes away" src/mode-notice.sh \
     's/    if \${!since} < MODE_NOTICE_SECS {/    if true {/'
+# ---- fix draw tests (act.svg@606a68a, step 22, gh-20) ----
+# TDDTEST3 FIX: a drawn line starts exactly at the press (the old live line
+# began 5 past it)
+mutant bug "a line starts 5 past the press" src/add-line.sh \
+    's/        None => \${!from} = Some(\${v}at),/        None => ${!from} = Some(${v}at + vec2(5.0, 5.0)),/'
+# TDDTEST25 FIX: a drag reaches the page's bottom right (the old mousemove
+# stopped following at 700)
+mutant bug "a drag stops following at 700" src/draw-release.sh \
+    's/{ Some(\${!pos}) }/{ Some(${!pos}.min(vec2(700.0, 700.0))) }/' "draw select"
+
 # gh-21 (act.svg@a1a4829): the mouse on a panned, zoomed page
 mutant bug "the mouse ignores the pan" src/mouse-world.sh \
     's/= \${!canvas}\.offset + \${!mouse} \/ \${!canvas}\.zoom;/= ${!mouse} \/ ${!canvas}.zoom;/'
