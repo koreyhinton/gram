@@ -8,7 +8,9 @@
 #   input:  Zoom  f32, the canvas's zoom
 #
 # A dotted border in RECT_SELECT_COLOR, its dots the same size on screen at
-# any zoom. It shows from the press on, before the mouse moves.
+# any zoom. It shows from the press on, before the mouse moves, and covers the
+# drag in any direction: its corner is the smaller of the two (the old marker
+# kept the press as its corner, so a backwards drag showed off to the side).
 
 v=$1
 # maps
@@ -16,13 +18,16 @@ v=$1
 
 cat << EOF
 
-    // the rect's four sides, dotted
+    // the rect's four sides, dotted, from its top left corner whichever
+    // way it was dragged
+    let ${v}corner = ${!from}.min(${!to});
+    let ${v}size = (${!to} - ${!from}).abs();
     let ${v}corners = [
-        ${!from},
-        vec2(${!to}.x, ${!from}.y),
-        ${!to},
-        vec2(${!from}.x, ${!to}.y),
-        ${!from},
+        ${v}corner,
+        ${v}corner + vec2(${v}size.x, 0.0),
+        ${v}corner + ${v}size,
+        ${v}corner + vec2(0.0, ${v}size.y),
+        ${v}corner,
     ];
     let ${v}dot = RECT_SELECT_DOT_PX / ${!zoom};
     for side in ${v}corners.windows(2) {

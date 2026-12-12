@@ -174,9 +174,10 @@ tests_for() {
         src/copy-ready.sh | src/doc-xml.sh | src/page-save.sh) echo save ;;
         src/selection-doc.sh | src/paste-at.sh | src/paste.sh | src/delete-selection.sh) echo clipboard ;;
         src/editor-cursor.sh | src/editor-waits.sh) echo editor ;;
-        src/draw-release.sh) echo draw ;;
+        src/canvas-press.sh | src/draw-release.sh) echo draw ;;
         src/mouse-world.sh) echo draw select ;;
-        src/arrow-delta.sh | src/map.sh | src/rect-select-move.sh | src/rect-select.sh) echo select ;;
+        src/arrow-delta.sh | src/map.sh | src/move-delta.sh | src/move-start.sh | src/rect-select-move.sh | \
+            src/rect-select-shows.sh | src/rect-select.sh) echo select ;;
         src/attr-nums.sh) echo svg_load ;;
         src/history-push.sh | src/history-step.sh | src/select-all.sh) echo undo ;;
         src/page-error.sh | src/tree-click.sh | src/tree-draw.sh | src/tree-scan.sh | \
@@ -202,7 +203,8 @@ for snippet in svg-load spatial-index canvas-update canvas-fit draw-grid draw-pa
     add-line history-push history-step select-all ctrl-keys add-arrow add-rect edit-escape \
     node-edit-check add-node add-text arrow-delta nudge doc-xml page-save copy-ready attr-nums \
     rect-select-move rect-select draw-rect-select selection-doc paste-at paste delete-selection \
-    editor-cursor draw-release editor-waits mouse-world; do
+    editor-cursor draw-release editor-waits mouse-world canvas-press move-start move-delta \
+    rect-select-shows; do
     mutant missing "${snippet}.sh not written" "src/${snippet}.sh" '/^cat << EOF$/,/^EOF$/d'
 done
 
@@ -540,10 +542,14 @@ mutant bug "every rect is a swimlane" src/hit-test.sh \
 mutant bug "a rect drawn up or left keeps its first click as the corner" src/add-rect.sh \
     's/let \${v}corner = start\.min(\${v}at);/let ${v}corner = start;/'
 # TDDTEST7 FTR: arrows
+# TDDTEST40: an arrow snaps to a right angle
 mutant bug "a nearly upright arrow isn't straightened" src/add-arrow.sh \
     's/            if (\${v}at\.x - start\.x)\.abs() < STRAIGHTEN {/            if false {/'
 mutant bug "a nearly level arrow isn't straightened" src/add-arrow.sh \
     's/            if (\${v}at\.y - start\.y)\.abs() < STRAIGHTEN {/            if false {/'
+# TDDTEST41 FIX: a press outside the drawing adds nothing (the tree panel)
+mutant bug "a press over the tree panel draws" src/canvas-press.sh \
+    's/let \${v}on_canvas = \${!mouse}\.x >= TREE_W \&\& /let ${v}on_canvas = /'
 mutant bug "arrowhead arms are 10 long" src/models.sh \
     's/^const ARROW_ARM: f32 = 14\.142136;/const ARROW_ARM: f32 = 10.0;/'
 mutant bug "the arrowhead's arms are swapped" src/add-arrow.sh \
@@ -637,7 +643,7 @@ mutant bug "arrows don't move text" src/nudge.sh \
 mutant bug "arrows move a node's y by the x change" src/nudge.sh \
     's/let shift = if is_x { \${v}dx } else { \${v}dy };/let shift = ${v}dx;/'
 mutant bug "the hints don't say the arrows move" src/hud-hints.sh \
-    's/, arrows: move//'
+    's/, arrows (Shift: by 20) or drag: move//'
 # the Pins and Connectors templates (steps 11 and 12), kept as examples
 mutant bug "the pins example lost its final node's dot" docs/examples/pins.svg \
     '/<circle cx="696" cy="131" r="6"/d'
@@ -724,7 +730,10 @@ mutant bug "a rect select shows only once it has a size" src/draw-rect-select.sh
     's/\.ceil()\.max(1\.0) as usize/.ceil() as usize/'
 # TDDTEST23 FTR
 mutant bug "a rect select doesn't grow with the mouse" src/draw-rect-select.sh \
-    's/vec2(\${!to}\.x, \${!from}\.y),/${!from},/; s/^        \${!to},$/        ${!from},/; s/vec2(\${!from}\.x, \${!to}\.y),/${!from},/'
+    's/let \${v}size = (\${!to} - \${!from})\.abs();/let ${v}size = Vec2::ZERO;/'
+# TDDTEST39 FIX
+mutant bug "a backwards rect select shows from the press" src/draw-rect-select.sh \
+    's/let \${v}corner = \${!from}\.min(\${!to});/let ${v}corner = ${!from};/'
 # TDDTEST24 FIX
 mutant bug "a click on empty space keeps the selection" src/select.sh \
     's/    if \${!hit}\.is_none() {/    if false {/'
@@ -738,6 +747,7 @@ mutant bug "a press is a drag by world distance" src/rect-select-move.sh \
     's/ \* \${!zoom} > DRAG_PX/ > DRAG_PX/'
 mutant bug "a drag that comes back is a click" src/rect-select-move.sh \
     's/\${!drag} = \${!drag} || /${!drag} = /'
+# TDDTEST38: a rect dragged backwards
 mutant bug "a rect works only from its top left corner" src/rect-select.sh \
     's/let \${v}min = \${!from}\.min(\${!to});/let ${v}min = ${!from};/; s/let \${v}max = \${!from}\.max(\${!to});/let ${v}max = ${!to};/'
 mutant bug "a rect takes a node it only touches" src/rect-select.sh \
@@ -747,9 +757,31 @@ mutant bug "a rect edits a line" src/rect-select.sh \
 mutant bug "a rect with nodes selected selects anyway" src/rect-select.sh \
     's/= if \${!selection}\.ids\.is_empty() {/= if true {/'
 mutant bug "the hints don't say a drag selects" src/hud-hints.sh \
-    "s/drag: select what's inside, //"
+    "s/drag: move a shape or select what's inside, //"
 mutant bug "a node's attributes are dropped at load" src/svg-load.sh \
     's/^                    Ok(attr) => attrs\.push((/                    Ok(attr) if attr.key.as_ref() == b"id" => {}\n                    Ok(attr) => attrs.push((/'
+
+# ---- node movement (act.svg@39009e2 and @89f5337, step 25) ----
+# TDDTEST18 FTR: Shift + an arrow moves 20
+mutant bug "Shift + an arrow moves 1" src/arrow-delta.sh \
+    's/let \${v}step = if \${!shift} { SHIFT_NUDGE } else { 1\.0 };/let ${v}step = 1.0;/'
+# gh-17: click-drag to move nodes
+mutant bug "a drag on empty space moves the selection" src/move-start.sh \
+    's/let mut \${!moving} = \${!hit}\.is_some() \&\& /let mut ${!moving} = /'
+mutant bug "a drag on a selected node selects just that node" src/move-start.sh \
+    's/let \${v}on_selected = \${!selection}\.ids\.iter()/let ${v}on_selected = false \&\& ${!selection}.ids.iter()/'
+mutant bug "a drag on a lone node selects with a rect" src/move-start.sh \
+    's/    if \${!hit}\.is_some() \&\& !\${v}on_selected \&\& let Some(alone) = \${v}alone {/    if false \&\& let Some(alone) = ${v}alone {/'
+mutant bug "a drag on a rect around its labels moves the rect" src/move-start.sh \
+    's/\.all(|entry| entry\.data == hit)/.all(|_| true)/'
+mutant bug "a drag on a rect around its labels leaves the selection" src/move-start.sh \
+    's/(\${v}on_selected || !\${!selection}\.ids\.is_empty())/${v}on_selected/'
+mutant bug "a drag moves the whole way again each frame" src/move-delta.sh \
+    's/let \${!delta} = \${v}total - \${!moved};/let ${!delta} = ${v}total;/'
+mutant bug "a drag moves by fractions" src/move-delta.sh \
+    's/let \${v}total = (\${!pos} - \${!from})\.round() + Vec2::ZERO;/let ${v}total = ${!pos} - ${!from};/'
+mutant bug "a press that will move shows the rect select first" src/rect-select-shows.sh \
+    's/ \&\& \${!grab}\.is_none();/;/'
 
 # ---- <g> groups ----
 mutant bug "a right-click outside any group selects the clicked node" src/select-group.sh \
@@ -851,7 +883,7 @@ mutant bug "a drag ends a shape whose first point was dropped" src/draw-release.
 mutant bug "the hints don't say a drag draws" src/hud-hints.sh \
     's/"click twice or drag: draw {}, /"click twice: draw {}, /'
 mutant bug "the hints don't say how to copy, cut and delete" src/hud-hints.sh \
-    's/arrows: move, Ctrl-C\/Ctrl-X: copy\/cut, Backspace: delete, click again/arrows: move, click again/'
+    's/or drag: move, Ctrl-C\/Ctrl-X: copy\/cut, Backspace: delete, click again/or drag: move, click again/'
 mutant bug "the hints don't say Ctrl-V pastes" src/hud-hints.sh \
     's/its group, Ctrl-V: paste, wheel/its group, wheel/'
 

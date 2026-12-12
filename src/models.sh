@@ -102,6 +102,8 @@ const DROP_CONFIRM_SECS: f64 = 3.0;
 // a press on the canvas moved more than this many screen pixels is a drag
 // (rect-select-move.sh)
 const DRAG_PX: f32 = 4.0;
+// Shift + an arrow key moves the selection this far (world units)
+const SHIFT_NUDGE: f32 = 20.0;
 // the rect a drag selects with: a dotted border (the old selMarker's royal
 // blue, #4169E1), its dots this many screen pixels wide
 const RECT_SELECT_COLOR: Color = Color::new(65.0 / 255.0, 105.0 / 255.0, 225.0 / 255.0, 1.0);
@@ -345,6 +347,12 @@ struct Page {
     // In a two-click mode, the press that started a shape: a click, or a
     // drag that draws the whole shape (draw-release.sh)
     rect_select: Option<RectSelect>,
+    // a press in select mode that a drag would turn into a move: the
+    // selection it would move (move-start.sh, decided at the press)
+    grab: Option<Selection>,
+    // a drag in select mode that moves the selection (move-start.sh): how far
+    // it has moved it so far, in whole world units
+    moving: Option<Vec2>,
     // what can be undone and redone (history-push.sh, history-step.sh)
     history: History,
     // the page as last loaded or saved: undoing back to it clears dirty
