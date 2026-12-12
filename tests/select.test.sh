@@ -326,8 +326,10 @@ fn a_click_on_a_label_picks_the_label_and_beside_it_the_box() {
 }
 
 #[test]
-fn overlapping_boxes_give_the_first_in_document_order() {
-    let svg_text = r#"<svg><rect x="0" y="0" width="100" height="100"/><circle cx="50" cy="50" r="10"/></svg>"#;
+fn overlapping_boxes_give_the_nearest_edge_then_the_first_in_document_order() {
+    // the circle's edge is nearer than the rect's (act.svg@0f89672); two
+    // rects with the same box tie, and the first wins
+    let svg_text = r#"<svg><rect x="0" y="0" width="100" height="100"/><circle cx="50" cy="50" r="10"/><rect x="200" y="0" width="100" height="100"/><rect x="200" y="0" width="100" height="100"/></svg>"#;
     ` ./svg-load.sh ${v}load_ `
     ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
@@ -335,7 +337,27 @@ fn overlapping_boxes_give_the_first_in_document_order() {
 
     let pos = vec2(50.0, 50.0);
     ` ./hit-test.sh ${v}hit_ `
-    assert_eq!(hit, Some(0));
+    assert_eq!(hit, Some(1));
+    let pos = vec2(250.0, 50.0);
+    ` ./hit-test.sh ${v}hit_ `
+    assert_eq!(hit, Some(2));
+}
+
+#[test]
+fn a_label_wins_a_tie_with_a_box() {
+    // the text's click box (x - 3 to x + 8, y - 17 to y + 4) and the rect's
+    // are the same, so their edges tie, and text wins, as the old sorted
+    // node array put it first
+    let svg_text = r#"<svg><rect x="7" y="13" width="11" height="21"/><text x="10" y="30">a</text></svg>"#;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    assert_eq!(doc.nodes[0].bounds, doc.nodes[1].bounds);
+
+    let pos = vec2(12.0, 20.0);
+    ` ./hit-test.sh ${v}hit_ `
+    assert_eq!(hit, Some(1));
 }
 
 #[test]
@@ -1742,6 +1764,187 @@ fn a_press_that_will_move_shows_no_rect_select() {
         let press_grab = grab_moves.then_some(grab);
         ` ./rect-select-shows.sh ${v}shows_ `
         assert_eq!(shows, want, "pressed at {:?}", pos);
+    }
+}
+// ---- act.svg@0f89672 and @0aea5c6: nearest-edge selection ----
+
+// TDD TEST 43 - SELECTS INNER RECTANGLE: a small rect drawn inside a bigger
+// one drawn first; a click 1 inside the small one's corner picks it
+#[test]
+fn tdd_43_a_click_selects_the_inner_rect() {
+    let mut doc = Doc::default();
+    let mut from: Option<Vec2> = None;
+    let radius = "0";
+    `drag ./add-rect.sh ${v}rect_ 200.0 200.0 400.0 400.0`
+    `drag ./add-rect.sh ${v}rect_ 250.0 250.0 300.0 300.0`
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+
+    let pos = vec2(251.0, 251.0);
+    ` ./hit-test.sh ${v}hit_ `
+    ` ./select.sh ${v}sel_ `
+
+    assert_eq!(selection.ids, vec![1]);
+    assert_eq!(attr(&doc.nodes[1], "x"), "250");
+}
+
+// TDD TEST 44 - SELECTS INNER ELEMENT OF RECTANGLE PERMUTATIONS: inside a big
+// rect, each kind drawn as the app draws it (line, arrow and rect dragged 13
+// down and right, the initial node and text clicked), 26 apart; a click on
+// its box's top left corner (FromEl's start) picks it, not the big rect
+#[test]
+fn tdd_44_a_click_selects_each_kind_inside_a_rect() {
+    let mut doc = Doc::default();
+    let mut from: Option<Vec2> = None;
+    let (width, radius) = ("1", "0");
+    `drag ./add-rect.sh ${v}rect_ 1.0 1.0 400.0 400.0`
+
+    let (mut x, mut y) = (3.0f32, 3.0f32);
+    for kind in ["line", "polyline", "rect", "circle", "text"] {
+        let mut mode = 0u8;
+        if kind == "line" {
+            `drag ./add-line.sh ${v}line_ x y "x + 13.0" "y + 13.0"`
+        }
+        if kind == "polyline" {
+            `drag ./add-arrow.sh ${v}arrow_ x y "x + 13.0" "y + 13.0"`
+        }
+        if kind == "rect" {
+            `drag ./add-rect.sh ${v}rect_ x y "x + 13.0" "y + 13.0"`
+        }
+        if kind == "circle" {
+            let pos = vec2(x, y);
+            mode = 6;
+            ` ./add-node.sh ${v}node_ `
+            // the initial node is r=10 around the click
+            x -= 10.0;
+            y -= 10.0;
+        }
+        if kind == "text" {
+            let pos = vec2(x, y);
+            let mut text_selection = Selection::default();
+            ` ./add-text.sh ${v}text_ `
+            // the text goes 7 left of the click and 3 below it
+            x -= 7.0;
+            y += 3.0;
+        }
+        let _ = mode;
+        let drawn = doc.nodes.len() - 1;
+        assert_eq!(doc.nodes[drawn].tag, kind);
+        ` ./attr-nums.sh ${v}nums_ `
+        ` ./mouse-rects.sh ${v}rects_ `
+        ` ./spatial-index.sh ${v}index_ `
+        let mut selection = Selection::default();
+
+        let pos = vec2(x, y);
+        ` ./hit-test.sh ${v}hit_ `
+        ` ./select.sh ${v}sel_ `
+
+        assert_eq!(selection.ids, vec![drawn], "{} at {:?}", kind, pos);
+        x += 26.0;
+        y += 26.0;
+    }
+}
+// ---- act.svg@bcea0a4: a drag moves the subselection uniformly (CT/34) ----
+
+// TDD TEST 45 - DRAGGING FORK WITH TWO POLYLINES SHOULD KEEP POSITION: a fork
+// bar and the two arrows under it, all selected, dragged down 40 by the bar;
+// no arrow ends up above it (the old smartMap moved a polyline's y by the x
+// change)
+#[test]
+fn tdd_45_a_dragged_fork_keeps_its_arrows_below_it() {
+    let svg_text = r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="750" height="750" viewBox="0,0,750,750">
+    <line x1="228" y1="410" x2="406" y2="409" stroke="black" stroke-width="3"/>
+    <polyline points="256 424 256 493 246 483 256 493 266 483" stroke="black" fill="transparent" stroke-width="1"/>
+    <polyline points="377 429 377 496 367 486 377 496 387 486" stroke="black" fill="transparent" stroke-width="1"/>
+</svg>"#;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let mut history = History::default();
+    let (from, to) = (vec2(0.0, 0.0), vec2(750.0, 750.0));
+    ` ./rect-select.sh ${v}rsel_ `
+    assert_eq!(selection.ids.len(), 3);
+    let was: Vec<Vec<f64>> = doc.nodes.iter().map(coords).collect();
+
+    `move_drag 228.0 410.0 228.0 450.0`
+
+    assert!(moving);
+    for (id, node) in doc.nodes.iter().enumerate() {
+        assert_eq!(coords(node), shifted(&was[id], 0.0, 40.0), "<{}>", node.tag);
+    }
+    for arrow in &doc.nodes[1..] {
+        assert!(coords(arrow)[1] >= 450.0, "{}", attr(arrow, "points"));
+    }
+}
+
+// TDD TEST 46 - MOVEE NODE KEEPS SAME OFFSET TO MOVER NODE WHEN DRAGGED: for
+// every pair of kinds, a mover with four movees 50 away (north, south, west,
+// east), each drawn as the app draws it, all selected with a rect and
+// dragged 90 right and 90 down by the mover; each keeps its offset to the
+// mover. A page per pair, where the old test spaced them along a 16750-wide
+// page.
+#[test]
+fn tdd_46_every_kind_dragged_keeps_its_offset_to_every_kind() {
+    let kinds = ["line", "rect", "circle", "polyline", "text"];
+    let mut rounded = false;
+    for mover_kind in kinds {
+        for movee_kind in kinds {
+            let mut doc = Doc::default();
+            let mut from: Option<Vec2> = None;
+            let width = "1";
+            let (mx, my) = (300.0f32, 300.0f32);
+            let mut spots = vec![(mover_kind, mx, my)];
+            for (ox, oy) in [(0.0, -50.0), (0.0, 50.0), (-50.0, 0.0), (50.0, 0.0)] {
+                spots.push((movee_kind, mx + ox, my + oy));
+            }
+            for (kind, x, y) in spots {
+                rounded = !rounded;
+                let radius = if rounded { "0" } else { "10" };
+                let mut mode = 0u8;
+                if kind == "line" {
+                    `drag ./add-line.sh ${v}line_ x y "x + 5.0" "y + 5.0"`
+                }
+                if kind == "rect" {
+                    `drag ./add-rect.sh ${v}rect_ x y "x + 15.0" "y + 15.0"`
+                }
+                if kind == "circle" {
+                    let pos = vec2(x, y);
+                    mode = 6;
+                    ` ./add-node.sh ${v}node_ `
+                }
+                if kind == "polyline" {
+                    `drag ./add-arrow.sh ${v}arrow_ x y "x + 25.0" "y + 25.0"`
+                }
+                if kind == "text" {
+                    let pos = vec2(x, y);
+                    let mut text_selection = Selection::default();
+                    ` ./add-text.sh ${v}text_ `
+                }
+                assert_eq!(doc.nodes.last().map(|node| node.tag.as_str()), Some(kind), "{} drawn", kind);
+                let _ = mode;
+            }
+            ` ./attr-nums.sh ${v}nums_ `
+            ` ./mouse-rects.sh ${v}rects_ `
+            ` ./spatial-index.sh ${v}index_ `
+            let mut selection = Selection::default();
+            let mut history = History::default();
+            let (from, to) = (vec2(0.0, 0.0), vec2(1000.0, 1000.0));
+            ` ./rect-select.sh ${v}rsel_ `
+            assert_eq!(selection.ids.len(), 5, "{} -> {}", mover_kind, movee_kind);
+            let was: Vec<Vec<f64>> = doc.nodes.iter().map(coords).collect();
+
+            // pressed where the mover was drawn
+            `move_drag mx my "mx + 90.0" "my + 90.0"`
+
+            assert!(moving, "{} -> {}", mover_kind, movee_kind);
+            for (id, node) in doc.nodes.iter().enumerate() {
+                assert_eq!(coords(node), shifted(&was[id], 90.0, 90.0), "{} -> {}: <{}> {}", mover_kind, movee_kind, node.tag, id);
+            }
+        }
     }
 }
 EOF

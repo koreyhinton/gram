@@ -375,7 +375,7 @@ mutant bug "the watch never takes a new stamp" src/file-watch.sh \
 mutant bug "a click misses the box's edge" src/hit-test.sh \
     's/\.locate_all_at_point(\[\${!pos}\.x, \${!pos}\.y\])/.locate_all_at_point([${!pos}.x + 0.5, ${!pos}.y + 0.5])/'
 mutant bug "overlaps give the last node, not the first" src/hit-test.sh \
-    's/(node\.tag != "text", swimlane, \*id)/(node.tag != "text", swimlane, usize::MAX - *id)/'
+    's/\.then(a\.2\.cmp(\&b\.2))/.then(b.2.cmp(\&a.2))/'
 # TDDTEST33 FIX (act.svg@8fcef75): a click on a selected node deselects it
 mutant bug "a second click doesn't deselect" src/select.sh \
     's/\${!selection}\.ids\.retain(|other| \*other != id);/let _ = id;/'
@@ -404,7 +404,7 @@ mutant bug "a circle's anchor is read as x, y" src/map.sh \
 
 # ---- text nodes (step 4) ----
 mutant bug "a label loses the click to its box" src/hit-test.sh \
-    's/(node\.tag != "text", swimlane, \*id)/(false, swimlane, *id)/'
+    's/(edge, node\.tag != "text", entry\.data)/(edge, false, entry.data)/'
 mutant bug "a selected text isn't recolored" src/draw-doc.sh \
     's/let colors_it = name == "stroke" || (name == "fill" \&\& node\.tag == "text");/let colors_it = name == "stroke";/'
 mutant bug "node XML drops a text's text" src/node-xml.sh \
@@ -534,11 +534,10 @@ mutant bug "a line that follows moves only its start" src/map.sh \
     's/            if maps \&\& is_line \&\& name == "x2" {/            if false {/'
 mutant bug "a line follows a line by its start" src/map.sh \
     's/let line_to_line = \${!after}\.tag == "line" \&\& is_line;/let line_to_line = false;/'
-# TDDTEST5 FTR: swimlanes come last in a click
-mutant bug "swimlanes aren't last" src/hit-test.sh \
-    's/(node\.tag != "text", swimlane, \*id)/(node.tag != "text", false \&\& swimlane, *id)/'
-mutant bug "every rect is a swimlane" src/hit-test.sh \
-    's/node\.tag == "rect" \&\& node\.bounds\.w > SWIMLANE_W \&\& node\.bounds\.h > SWIMLANE_H/node.tag == "rect"/'
+# TDDTEST5 FTR: a swimlane loses a click to what's inside it, and since
+# step 26 (TDDTEST43 FIX) any shape to one whose edge is nearer
+mutant bug "a click picks the first box, not the nearest edge" src/hit-test.sh \
+    's/a\.0\.total_cmp(\&b\.0)\.then(a\.1\.cmp(\&b\.1))/a.1.cmp(\&b.1)/'
 mutant bug "a rect drawn up or left keeps its first click as the corner" src/add-rect.sh \
     's/let \${v}corner = start\.min(\${v}at);/let ${v}corner = start;/'
 # TDDTEST7 FTR: arrows
@@ -638,6 +637,12 @@ mutant bug "arrows move only a line's start" src/nudge.sh \
     's/            "line" => &\[("x1", true), ("y1", false), ("x2", true), ("y2", false)\],/            "line" => \&[("x1", true), ("y1", false)],/'
 mutant bug "arrows move a polyline only across" src/nudge.sh \
     's/let shift = if i % 2 == 0 { \${v}dx } else { \${v}dy };/let shift = if i % 2 == 0 { ${v}dx } else { 0.0 };/'
+# TDDTEST45 FIX, TDDTEST46 FIX (act.svg@bcea0a4, CT/34): a polyline's y moved
+# by the x change, in a drag (nudge.sh) and in an edit's map (map.sh)
+mutant bug "a dragged polyline's y moves by the x change" src/nudge.sh \
+    's/let shift = if i % 2 == 0 { \${v}dx } else { \${v}dy };/let shift = ${v}dx;/'
+mutant bug "a mapped polyline's y moves by the x change" src/map.sh \
+    's/let shift = if i % 2 == 0 { \${v}dx } else { \${v}dy };/let shift = ${v}dx;/'
 mutant bug "arrows don't move text" src/nudge.sh \
     's/            "rect" | "text" => /            "rect" => /'
 mutant bug "arrows move a node's y by the x change" src/nudge.sh \

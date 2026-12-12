@@ -24,8 +24,9 @@
 #       appends <rect rx="0" ry="0" x y width height stroke="black"
 #       fill="transparent" stroke-width="1"/> between the two clicks, drawn in
 #       any direction (x and y the smaller corner).
-#   hit-test.sh  a swimlane (a rect whose click box is over 200 wide and 300
-#       high) comes after every other shape, so what's inside it wins.
+#   hit-test.sh  of the click boxes holding the point, the one with the
+#       nearest edge wins (act.svg@0f89672), so what's inside a swimlane, or
+#       any rect, wins over it.
 #   add-line.sh and add-rect.sh take Width ("1", or "3" for a fork/join bar)
 #       and Radius ("0", or "10" for a rounded rect) (devbox@01c476e).
 #   add-node.sh  binds Pos, Mode and Nodes. One click places, centered on it:
@@ -288,9 +289,9 @@ fn tdd_05_a_swimlane_loses_the_click_to_a_line_inside_it() {
 }
 
 #[test]
-fn a_rect_that_isnt_a_swimlane_keeps_the_click_in_document_order() {
-    // 140 by 90: not a swimlane, so it still wins over the line drawn after
-    // it (until nearest-edge selection, step 26)
+fn a_rect_that_isnt_a_swimlane_loses_the_click_to_a_line_nearer_its_edge() {
+    // 140 by 90: not a swimlane, but since nearest-edge selection (step 26,
+    // act.svg@0f89672) the line drawn after it, whose edge is nearer, wins
     let svg_text = r#"<svg></svg>"#;
     ` ./svg-load.sh ${v}load_ `
     let mut from: Option<Vec2> = None;
@@ -309,7 +310,7 @@ fn a_rect_that_isnt_a_swimlane_keeps_the_click_in_document_order() {
 
     let pos = vec2(20.0, 15.0);
     ` ./hit-test.sh ${v}hit_ `
-    assert_eq!(hit, Some(0));
+    assert_eq!(hit, Some(1));
 }
 
 // TDD TEST 7 - MODE TWO MOUSEUP CREATES ARROW (act.svg@606a68a: a drag)
