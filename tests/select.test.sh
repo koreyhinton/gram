@@ -1846,4 +1846,105 @@ fn tdd_44_a_click_selects_each_kind_inside_a_rect() {
         y += 26.0;
     }
 }
+// ---- act.svg@bcea0a4: a drag moves the subselection uniformly (CT/34) ----
+
+// TDD TEST 45 - DRAGGING FORK WITH TWO POLYLINES SHOULD KEEP POSITION: a fork
+// bar and the two arrows under it, all selected, dragged down 40 by the bar;
+// no arrow ends up above it (the old smartMap moved a polyline's y by the x
+// change)
+#[test]
+fn tdd_45_a_dragged_fork_keeps_its_arrows_below_it() {
+    let svg_text = r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" width="750" height="750" viewBox="0,0,750,750">
+    <line x1="228" y1="410" x2="406" y2="409" stroke="black" stroke-width="3"/>
+    <polyline points="256 424 256 493 246 483 256 493 266 483" stroke="black" fill="transparent" stroke-width="1"/>
+    <polyline points="377 429 377 496 367 486 377 496 387 486" stroke="black" fill="transparent" stroke-width="1"/>
+</svg>"#;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let mut history = History::default();
+    let (from, to) = (vec2(0.0, 0.0), vec2(750.0, 750.0));
+    ` ./rect-select.sh ${v}rsel_ `
+    assert_eq!(selection.ids.len(), 3);
+    let was: Vec<Vec<f64>> = doc.nodes.iter().map(coords).collect();
+
+    `move_drag 228.0 410.0 228.0 450.0`
+
+    assert!(moving);
+    for (id, node) in doc.nodes.iter().enumerate() {
+        assert_eq!(coords(node), shifted(&was[id], 0.0, 40.0), "<{}>", node.tag);
+    }
+    for arrow in &doc.nodes[1..] {
+        assert!(coords(arrow)[1] >= 450.0, "{}", attr(arrow, "points"));
+    }
+}
+
+// TDD TEST 46 - MOVEE NODE KEEPS SAME OFFSET TO MOVER NODE WHEN DRAGGED: for
+// every pair of kinds, a mover with four movees 50 away (north, south, west,
+// east), each drawn as the app draws it, all selected with a rect and
+// dragged 90 right and 90 down by the mover; each keeps its offset to the
+// mover. A page per pair, where the old test spaced them along a 16750-wide
+// page.
+#[test]
+fn tdd_46_every_kind_dragged_keeps_its_offset_to_every_kind() {
+    let kinds = ["line", "rect", "circle", "polyline", "text"];
+    let mut rounded = false;
+    for mover_kind in kinds {
+        for movee_kind in kinds {
+            let mut doc = Doc::default();
+            let mut from: Option<Vec2> = None;
+            let width = "1";
+            let (mx, my) = (300.0f32, 300.0f32);
+            let mut spots = vec![(mover_kind, mx, my)];
+            for (ox, oy) in [(0.0, -50.0), (0.0, 50.0), (-50.0, 0.0), (50.0, 0.0)] {
+                spots.push((movee_kind, mx + ox, my + oy));
+            }
+            for (kind, x, y) in spots {
+                rounded = !rounded;
+                let radius = if rounded { "0" } else { "10" };
+                let mut mode = 0u8;
+                if kind == "line" {
+                    `drag ./add-line.sh ${v}line_ x y "x + 5.0" "y + 5.0"`
+                }
+                if kind == "rect" {
+                    `drag ./add-rect.sh ${v}rect_ x y "x + 15.0" "y + 15.0"`
+                }
+                if kind == "circle" {
+                    let pos = vec2(x, y);
+                    mode = 6;
+                    ` ./add-node.sh ${v}node_ `
+                }
+                if kind == "polyline" {
+                    `drag ./add-arrow.sh ${v}arrow_ x y "x + 25.0" "y + 25.0"`
+                }
+                if kind == "text" {
+                    let pos = vec2(x, y);
+                    let mut text_selection = Selection::default();
+                    ` ./add-text.sh ${v}text_ `
+                }
+                assert_eq!(doc.nodes.last().map(|node| node.tag.as_str()), Some(kind), "{} drawn", kind);
+                let _ = mode;
+            }
+            ` ./attr-nums.sh ${v}nums_ `
+            ` ./mouse-rects.sh ${v}rects_ `
+            ` ./spatial-index.sh ${v}index_ `
+            let mut selection = Selection::default();
+            let mut history = History::default();
+            let (from, to) = (vec2(0.0, 0.0), vec2(1000.0, 1000.0));
+            ` ./rect-select.sh ${v}rsel_ `
+            assert_eq!(selection.ids.len(), 5, "{} -> {}", mover_kind, movee_kind);
+            let was: Vec<Vec<f64>> = doc.nodes.iter().map(coords).collect();
+
+            // pressed where the mover was drawn
+            `move_drag mx my "mx + 90.0" "my + 90.0"`
+
+            assert!(moving, "{} -> {}", mover_kind, movee_kind);
+            for (id, node) in doc.nodes.iter().enumerate() {
+                assert_eq!(coords(node), shifted(&was[id], 90.0, 90.0), "{} -> {}: <{}> {}", mover_kind, movee_kind, node.tag, id);
+            }
+        }
+    }
+}
 EOF

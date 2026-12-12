@@ -637,6 +637,12 @@ mutant bug "arrows move only a line's start" src/nudge.sh \
     's/            "line" => &\[("x1", true), ("y1", false), ("x2", true), ("y2", false)\],/            "line" => \&[("x1", true), ("y1", false)],/'
 mutant bug "arrows move a polyline only across" src/nudge.sh \
     's/let shift = if i % 2 == 0 { \${v}dx } else { \${v}dy };/let shift = if i % 2 == 0 { ${v}dx } else { 0.0 };/'
+# TDDTEST45 FIX, TDDTEST46 FIX (act.svg@bcea0a4, CT/34): a polyline's y moved
+# by the x change, in a drag (nudge.sh) and in an edit's map (map.sh)
+mutant bug "a dragged polyline's y moves by the x change" src/nudge.sh \
+    's/let shift = if i % 2 == 0 { \${v}dx } else { \${v}dy };/let shift = ${v}dx;/'
+mutant bug "a mapped polyline's y moves by the x change" src/map.sh \
+    's/let shift = if i % 2 == 0 { \${v}dx } else { \${v}dy };/let shift = ${v}dx;/'
 mutant bug "arrows don't move text" src/nudge.sh \
     's/            "rect" | "text" => /            "rect" => /'
 mutant bug "arrows move a node's y by the x change" src/nudge.sh \
