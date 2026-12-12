@@ -10,12 +10,12 @@
 #   input:   Editing    bool, whether an edit is open in the editor
 #   output:  Hints      String (declared here)
 #
-# With nothing selected: how to pan, zoom, fit, select, select with a drag,
-# select a group and paste.
+# With nothing selected: how to pan, zoom, fit, select, move a shape or select
+# with a drag, select a group and paste.
 # With a selection: that Enter edits the node being edited (the last one
-# selected, named by its tag), that the arrow keys move the selection, that
-# Ctrl-C and Ctrl-X copy and cut it and Backspace deletes it, that a second
-# click deselects a node, and that Esc or a click on empty space deselects
+# selected, named by its tag), that the arrow keys (20 with Shift) and a drag
+# move the selection, that Ctrl-C and Ctrl-X copy and cut it and Backspace
+# deletes it, that a second click deselects a node, and that Esc or a click on empty space deselects
 # all. With a group selected: that Enter moves the group and a right-click
 # goes to the group above. In a two-click mode (1 line, 2 arrow, 3 rect, 4
 # rounded rect, 8 fork/join bar): that two clicks or a drag draw one;
@@ -59,15 +59,15 @@ cat << EOF
             }
         ),
         (Some(tag), Some(_)) => format!(
-            "Enter: edit the <{}> (the group moves with it), arrows: move, Ctrl-C/Ctrl-X: copy/cut, Backspace: delete, right-click: the group above, Esc or an empty click: deselect all",
+            "Enter: edit the <{}> (the group moves with it), arrows (Shift: by 20) or drag: move, Ctrl-C/Ctrl-X: copy/cut, Backspace: delete, right-click: the group above, Esc or an empty click: deselect all",
             tag
         ),
         (Some(tag), None) => format!(
-            "Enter: edit the <{}>, arrows: move, Ctrl-C/Ctrl-X: copy/cut, Backspace: delete, click again: deselect, right-click: its group, Esc or an empty click: deselect all",
+            "Enter: edit the <{}>, arrows (Shift: by 20) or drag: move, Ctrl-C/Ctrl-X: copy/cut, Backspace: delete, click again: deselect, right-click: its group, Esc or an empty click: deselect all",
             tag
         ),
         (None, _) => {
-            "click: select, drag: select what's inside, right-click: its group, Ctrl-V: paste, wheel: zoom, middle-drag or space+drag: pan, F: fit"
+            "click: select, drag: move a shape or select what's inside, right-click: its group, Ctrl-V: paste, wheel: zoom, middle-drag or space+drag: pan, F: fit"
                 .to_string()
         }
     };

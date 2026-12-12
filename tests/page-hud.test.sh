@@ -286,18 +286,18 @@ fn the_hints_say_how_to_edit_once_something_is_selected() {
 
     let selection = Selection::default();
     ` ./hud-hints.sh ${v}hints_ `
-    assert!(hints.starts_with("click: select, drag: select what's inside"), "{}", hints);
+    assert!(hints.starts_with("click: select, drag: move a shape or select what's inside"), "{}", hints);
     assert!(hints.contains("Ctrl-V: paste"), "{}", hints);
 
     // Enter edits the last one selected: the rect
     let selection = Selection { ids: vec![0, 1], group: None };
     ` ./hud-hints.sh ${v}hints_ `
-    assert_eq!(hints, "Enter: edit the <rect>, arrows: move, Ctrl-C/Ctrl-X: copy/cut, Backspace: delete, click again: deselect, right-click: its group, Esc or an empty click: deselect all");
+    assert_eq!(hints, "Enter: edit the <rect>, arrows (Shift: by 20) or drag: move, Ctrl-C/Ctrl-X: copy/cut, Backspace: delete, click again: deselect, right-click: its group, Esc or an empty click: deselect all");
 
     // a group: the rest of it moves with the edit, and a right-click climbs
     let selection = Selection { ids: vec![0, 1], group: Some(7) };
     ` ./hud-hints.sh ${v}hints_ `
-    assert!(hints.starts_with("Enter: edit the <rect> (the group moves with it), arrows: move, Ctrl-C/Ctrl-X: copy/cut, Backspace: delete, right-click: the group above"), "{}", hints);
+    assert!(hints.starts_with("Enter: edit the <rect> (the group moves with it), arrows (Shift: by 20) or drag: move, Ctrl-C/Ctrl-X: copy/cut, Backspace: delete, right-click: the group above"), "{}", hints);
 }
 
 #[test]

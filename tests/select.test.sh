@@ -28,6 +28,18 @@
 #       shapes that aren't text. From devbox@8faf51d, lines too: a line's
 #       anchor is x1, y1, and a line that follows moves whole (both ends); a
 #       line following a line takes each end's own change.
+#   arrow-delta.sh  binds Events, Shift and Delta: each arrow press moves 1,
+#       or 20 with Shift held (act.svg@39009e2).
+#   move-start.sh  binds Doc, Index, From, Hit, Selection and Moving: a drag
+#       pressed on a node moves the selection (gh-17). Pressed inside a
+#       selected node, the selection as it is; on a node with no other shape
+#       inside, that node alone; on one with shapes inside, the selection if
+#       there is one, else it selects with a rect, as on empty space.
+#   rect-select-shows.sh  binds Mode, Grab and Shows: the rect a drag
+#       selects with shows in mode 0 for a press that won't move (Grab, the
+#       selection move-start.sh gave at the press, is None).
+#   move-delta.sh  binds From, Pos, Moved and Delta: the selection follows
+#       the mouse from the press by whole world units.
 
 : "${NSMAP:?set NSMAP (see test.sh)}"
 
@@ -102,7 +114,12 @@ export ${v}text_Mode=mode
 export ${v}text_Open=text_open
 # the arrow keys
 export ${v}arrows_Events=events
+export ${v}arrows_Shift=false
 export ${v}arrows_Delta=delta
+# Shift + an arrow (act.svg@39009e2)
+export ${v}sarrows_Events=events
+export ${v}sarrows_Shift=true
+export ${v}sarrows_Delta=delta
 export ${v}nudge_History=history
 export ${v}nudge_Doc=doc
 export ${v}nudge_Selection=selection
@@ -129,6 +146,33 @@ export ${v}dend_Press=drag_press
 export ${v}dend_From=from
 export ${v}dend_Pos=drag_mouse
 export ${v}dend_End=drag_end
+# a drag in select mode that moves the selection (gh-17, the move_drag
+# helper below)
+export ${v}mstart_Doc=doc
+export ${v}mstart_Index=index
+export ${v}mstart_From=from
+export ${v}mstart_Hit=hit
+export ${v}mstart_Selection=selection
+export ${v}mstart_Moving=moving
+export ${v}mdelta_From=from
+export ${v}mdelta_Pos=to
+export ${v}mdelta_Moved=moved
+export ${v}mdelta_Delta=delta
+export ${v}mnudge_History=history
+export ${v}mnudge_Doc=doc
+export ${v}mnudge_Selection=selection
+export ${v}mnudge_Delta=delta
+export ${v}mnudge_Nums=nums
+# the move decided at the press, and whether the rect select shows
+export ${v}gstart_Doc=doc
+export ${v}gstart_Index=index
+export ${v}gstart_From=pos
+export ${v}gstart_Hit=hit
+export ${v}gstart_Selection=grab
+export ${v}gstart_Moving=grab_moves
+export ${v}shows_Mode=0u8
+export ${v}shows_Grab=press_grab
+export ${v}shows_Shows=shows
 
 # drag <add snippet> <its namespace> <x1> <y1> <x2> <y2>: draws a shape the
 # way act.svg@606a68a's issueDrag did (gh-20): the press starts it (the
@@ -153,6 +197,53 @@ DRAG
 DRAG
     "$1" "$2"
     echo "    }"
+}
+
+# move_drag <x1> <y1> <x2> <y2>: a drag in select mode, as main.sh plays it
+# (gh-17): move-start.sh decides at the press whether a drag moves the
+# selection; a move follows the mouse there in four
+# frames (move-delta.sh, nudge.sh), one undo snapshot in all; else the
+# release selects with a rect. Needs doc, index, mut selection and mut
+# history; leaves moving, and index rebuilt.
+move_drag() {
+    cat << MOVE
+    let (moving, index) = {
+        let from = vec2($1, $2);
+        let pos = from;
+MOVE
+    ./hit-test.sh ${v}hit_
+    ./move-start.sh ${v}mstart_
+    cat << MOVE
+        if moving {
+            history.nudge = None;
+            let mut moved = Vec2::ZERO;
+            for frame in 1..=4 {
+                let to = from.lerp(vec2($3, $4), frame as f32 / 4.0);
+MOVE
+    ./move-delta.sh ${v}mdelta_
+    cat << MOVE
+                if delta != Vec2::ZERO {
+MOVE
+    ./attr-nums.sh ${v}nums_
+    ./nudge.sh ${v}mnudge_
+    cat << MOVE
+                }
+            }
+            history.nudge = None;
+        } else {
+            let to = vec2($3, $4);
+MOVE
+    ./rect-select.sh ${v}rsel_
+    cat << MOVE
+        }
+MOVE
+    ./attr-nums.sh ${v}nums_
+    ./mouse-rects.sh ${v}rects_
+    ./spatial-index.sh ${v}index_
+    cat << MOVE
+        (moving, index)
+    };
+MOVE
 }
 
 cat << EOF
@@ -1458,5 +1549,199 @@ fn tdd_38_a_rect_dragged_backwards_selects() {
     let (from, to) = (vec2(750.0, 750.0), vec2(0.0, 0.0));
     ` ./rect-select.sh ${v}rsel_ `
     assert!(!selection.ids.is_empty());
+}
+// ---- act.svg@39009e2 and @89f5337: node movement (gh-17, gh-19) ----
+
+// TDD TEST 42 - ARROW KEY MOVE KEEPS SELECTION ACTIVE: click the rect 1 inside
+// its bottom right corner (clear of its labels), press Left. gram draws the
+// selection from Selection and never caches a color in the node (step 3), so
+// the FIX (updateFrames' isSel) has nothing to port: the rect stays selected
+// and moves.
+#[test]
+fn tdd_42_an_arrow_key_move_keeps_the_selection() {
+    let svg_text = SVG_EX;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let mut history = History::default();
+    let pos = vec2(325.0 + 100.0 - 1.0, 112.0 + 50.0 - 1.0);
+    ` ./hit-test.sh ${v}hit_ `
+    ` ./select.sh ${v}sel_ `
+    assert_eq!(selection.ids, vec![2]);
+
+    let events = key_downs(&[(KeyCode::Left, false)]);
+    ` ./arrow-delta.sh ${v}arrows_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./nudge.sh ${v}nudge_ `
+
+    assert_eq!(selection.ids, vec![2]);
+    assert_eq!((attr(&doc.nodes[2], "x"), attr(&doc.nodes[2], "y")), ("324", "112"));
+}
+
+// TDDTEST18 FTR (act.svg@39009e2, gh-19): Shift + an arrow moves 20
+#[test]
+fn shift_and_an_arrow_move_twenty() {
+    let events = key_downs(&[(KeyCode::Left, false), (KeyCode::Down, false), (KeyCode::Down, true)]);
+    ` ./arrow-delta.sh ${v}sarrows_ `
+    assert_eq!(delta, vec2(-20.0, 40.0));
+}
+
+// gh-17: a drag on a node with nothing inside it selects it and moves it,
+// following the mouse by whole units
+#[test]
+fn a_drag_on_a_node_moves_it() {
+    let svg_text = SVG_EX;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let mut history = History::default();
+
+    // the arrow, down and right 20 (and a bit)
+    `move_drag 375.0 80.0 395.4 100.4`
+
+    assert!(moving);
+    assert_eq!(selection.ids, vec![1]);
+    assert_eq!(attr(&doc.nodes[1], "points"), "395 72 395 130 385 120 395 130 405 120");
+    // nothing else moved
+    assert_eq!(attr(&doc.nodes[2], "x"), "325");
+}
+
+// gh-17: a drag inside a selected node moves the whole selection, each node
+// keeping its place to the others, and leaves it selected (TDDTEST33 FIX:
+// the old mvClose no longer applied the edits, which deselected)
+#[test]
+fn a_drag_on_the_selection_moves_all_of_it() {
+    let svg_text = RECT_EX;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let mut history = History::default();
+    // the rect and its labels
+    let (from, to) = (vec2(320.0, 105.0), vec2(430.0, 170.0));
+    ` ./rect-select.sh ${v}rsel_ `
+    let selected = selection.ids.clone();
+    assert_eq!(selected.len(), 3);
+
+    // pressed on a label, moved right 10 and down 20
+    `move_drag 340.0 130.0 350.0 150.0`
+
+    assert!(moving);
+    assert_eq!(selection.ids, selected);
+    assert_eq!((attr(&doc.nodes[2], "x"), attr(&doc.nodes[2], "y")), ("335", "132"));
+    assert_eq!((attr(&doc.nodes[3], "x"), attr(&doc.nodes[3], "y")), ("343", "154"));
+    assert_eq!((attr(&doc.nodes[4], "x"), attr(&doc.nodes[4], "y")), ("343", "174"));
+}
+
+// gh-17: a drag on a rect with its labels inside selects with a rect, so it
+// can pick what's inside, when nothing is selected
+#[test]
+fn a_drag_on_a_rect_around_its_labels_selects_with_a_rect() {
+    let svg_text = RECT_EX;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let mut history = History::default();
+
+    // pressed in the rect's bottom right, clear of the labels, dragged out
+    // around the arrow above
+    `move_drag 420.0 158.0 360.0 45.0`
+
+    assert!(!moving);
+    assert_eq!(selection.ids, vec![1]);
+    assert_eq!(attr(&doc.nodes[2], "x"), "325");
+}
+
+// gh-17 (mvCanMove): with something selected, a drag on a rect with shapes
+// inside moves the selection
+#[test]
+fn a_drag_on_a_rect_around_its_labels_moves_the_selection() {
+    let svg_text = RECT_EX;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection { ids: vec![0], group: None };
+    let mut history = History::default();
+
+    `move_drag 420.0 158.0 430.0 158.0`
+
+    assert!(moving);
+    assert_eq!(selection.ids, vec![0]);
+    assert_eq!(attr(&doc.nodes[0], "cx"), "385");
+    assert_eq!(attr(&doc.nodes[2], "x"), "325");
+}
+
+// gh-17: a drag on empty space selects with a rect, never moves, even with
+// something selected (which it deselects, as a rect select does)
+#[test]
+fn a_drag_on_empty_space_selects_with_a_rect() {
+    let svg_text = SVG_EX;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection { ids: vec![0], group: None };
+    let mut history = History::default();
+
+    `move_drag 100.0 600.0 200.0 650.0`
+
+    assert!(!moving);
+    assert!(selection.ids.is_empty());
+    assert_eq!(attr(&doc.nodes[0], "cx"), "375");
+}
+
+// a drag's move undoes as one change, however many frames it took
+#[test]
+fn a_drag_move_undoes_as_one() {
+    let svg_text = SVG_EX;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let before = doc.clone();
+    let mut selection = Selection::default();
+    let mut history = History::default();
+
+    `move_drag 375.0 80.0 415.0 80.0`
+
+    assert_eq!(history.undo, vec![before]);
+    // the next arrow press is a change of its own
+    assert_eq!(history.nudge, None);
+}
+// gh-17: the move is decided at the press, so a press that will move shows
+// no rect select first, and a click leaves the selection as it is
+#[test]
+fn a_press_that_will_move_shows_no_rect_select() {
+    let svg_text = RECT_EX;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let cases = [
+        // on the arrow (nothing inside it): it will move
+        (vec2(375.0, 80.0), Selection::default(), false),
+        // on empty space: a rect select
+        (vec2(100.0, 600.0), Selection::default(), true),
+        // on the rect around its labels: a rect select
+        (vec2(420.0, 158.0), Selection::default(), true),
+        // ... unless something is selected, which it will move
+        (vec2(420.0, 158.0), Selection { ids: vec![0], group: None }, false),
+    ];
+    for (pos, selection, want) in cases {
+        ` ./hit-test.sh ${v}hit_ `
+        let mut grab = selection.clone();
+        ` ./move-start.sh ${v}gstart_ `
+        let press_grab = grab_moves.then_some(grab);
+        ` ./rect-select-shows.sh ${v}shows_ `
+        assert_eq!(shows, want, "pressed at {:?}", pos);
+    }
 }
 EOF

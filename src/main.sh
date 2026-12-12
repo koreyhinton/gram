@@ -94,6 +94,26 @@ export ${v}rsmove_From=press.from
 export ${v}rsmove_Pos=mouse_world
 export ${v}rsmove_Zoom=page.canvas.zoom
 export ${v}rsmove_Drag=press.drag
+# a drag in select mode that moves the selection (gh-17)
+export ${v}mstart_Doc=page.doc
+export ${v}mstart_Index=page.index
+export ${v}mstart_From=world
+export ${v}mstart_Hit=hit
+export ${v}mstart_Selection=grab
+export ${v}mstart_Moving=grab_moves
+# the rect select shows for a press that won't move (rect-select-shows)
+export ${v}shows_Mode=ws.mode
+export ${v}shows_Grab=page.grab
+export ${v}shows_Shows=shows_rect
+export ${v}mdelta_From=press.from
+export ${v}mdelta_Pos=mouse_world
+export ${v}mdelta_Moved=\(\*moved\)
+export ${v}mdelta_Delta=move_delta
+export ${v}mnudge_History=page.history
+export ${v}mnudge_Doc=page.doc
+export ${v}mnudge_Selection=page.selection
+export ${v}mnudge_Delta=move_delta
+export ${v}mnudge_Nums=nums
 export ${v}rsel_Doc=page.doc
 export ${v}rsel_Index=page.index
 export ${v}rsel_From=press.from
@@ -140,6 +160,7 @@ export ${v}ready_X=is_key_down\(KeyCode::X\)
 export ${v}ready_Ready=copy_ready
 # arrow keys: move the selection
 export ${v}arrows_Events=key_events.events
+export ${v}arrows_Shift=shift
 export ${v}arrows_Delta=arrow_delta
 export ${v}nudge_History=page.history
 export ${v}nudge_Doc=page.doc
@@ -409,6 +430,8 @@ cat << EOF
                             selection: Selection::default(),
                             draw_from: None,
                             rect_select: None,
+                            grab: None,
+                            moving: None,
                             history: History::default(),
                         });
                         ws.open = Some(ws.pages.len() - 1);
@@ -919,13 +942,55 @@ cat << EOF
                     }
                 } else if canvas_click && page.error.is_none() {
                     page.rect_select = Some(RectSelect { from: mouse_world, drag: false });
+                    // whether a drag from here would move (gh-17), decided
+                    // now so no rect select shows first; a click leaves the
+                    // selection as it is
+                    let world = mouse_world;
+                    let mut grab = page.selection.clone();
+
+                    ` ./hit-test.sh ${v}hit_ `
+                    ` ./move-start.sh ${v}mstart_ `
+
+                    page.grab = grab_moves.then_some(grab);
                 }
                 // while the button is down, moving far enough makes it a drag
                 if editing {
                     page.rect_select = None;
                 }
+                let mut drag_began = false;
                 if let Some(press) = page.rect_select.as_mut() {
+                    let was_drag = press.drag;
+
                     ` ./rect-select-move.sh ${v}rsmove_ `
+
+                    drag_began = press.drag && !was_drag;
+                }
+                // select mode: a drag from a press that grabbed a selection
+                // moves it instead (gh-17); one drag undoes as one
+                if drag_began
+                    && !two_clicks
+                    && !one_click
+                    && let Some(grab) = page.grab.clone()
+                {
+                    page.selection = grab;
+                    page.moving = Some(Vec2::ZERO);
+                    page.history.nudge = None;
+                }
+                if let Some(press) = page.rect_select
+                    && let Some(moved) = page.moving.as_mut()
+                {
+                    ` ./move-delta.sh ${v}mdelta_ `
+
+                    if move_delta != Vec2::ZERO {
+                        ` ./attr-nums.sh ${v}pnums_ `
+                        ` ./nudge.sh ${v}mnudge_ `
+                        ` ./attr-nums.sh ${v}pnums_ `
+                        ` ./mouse-rects.sh ${v}prects_ `
+                        ` ./spatial-index.sh ${v}pindex_ `
+
+                        page.index = index;
+                        page.dirty = page.doc != page.saved;
+                    }
                 }
                 // let go: a drag selects the shapes inside its rect (or, in a
                 // two-click mode, ends the shape); a click selects or
@@ -937,6 +1002,8 @@ cat << EOF
                         ` ./draw-release.sh ${v}drel_ `
 
                         draw_at = draw_end;
+                    } else if page.moving.is_some() {
+                        // a move ends where it's let go, the selection kept
                     } else if press.drag {
                         ` ./rect-select.sh ${v}rsel_ `
                     } else {
@@ -945,6 +1012,14 @@ cat << EOF
                         ` ./hit-test.sh ${v}hit_ `
                         ` ./select.sh ${v}sel_ `
                     }
+                }
+                // a move ends with its press (let go, Esc, a new mode, the
+                // editor): the next arrow press or drag is its own change
+                if page.rect_select.is_none() {
+                    page.grab = None;
+                }
+                if page.rect_select.is_none() && page.moving.take().is_some() {
+                    page.history.nudge = None;
                 }
                 if let Some(world) = draw_at {
                     let count = page.doc.nodes.len();
@@ -1033,8 +1108,11 @@ cat << EOF
                     draw_circle(from.x, from.y, 3.0 / page.canvas.zoom, SEL_COLOR);
                 }
                 // select mode: the rect being dragged out (in a two-click
-                // mode the press is a shape's, and the shape shows instead)
-                if ws.mode == 0 && let Some(press) = page.rect_select {
+                // mode the press is a shape's, and the shape shows instead;
+                // a press that grabbed a selection moves it instead)
+                ` ./rect-select-shows.sh ${v}shows_ `
+
+                if shows_rect && let Some(press) = page.rect_select {
                     let to = mouse_world;
 
                     ` ./draw-rect-select.sh ${v}rsdraw_ `

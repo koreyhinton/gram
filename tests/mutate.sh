@@ -176,7 +176,8 @@ tests_for() {
         src/editor-cursor.sh | src/editor-waits.sh) echo editor ;;
         src/canvas-press.sh | src/draw-release.sh) echo draw ;;
         src/mouse-world.sh) echo draw select ;;
-        src/arrow-delta.sh | src/map.sh | src/rect-select-move.sh | src/rect-select.sh) echo select ;;
+        src/arrow-delta.sh | src/map.sh | src/move-delta.sh | src/move-start.sh | src/rect-select-move.sh | \
+            src/rect-select-shows.sh | src/rect-select.sh) echo select ;;
         src/attr-nums.sh) echo svg_load ;;
         src/history-push.sh | src/history-step.sh | src/select-all.sh) echo undo ;;
         src/page-error.sh | src/tree-click.sh | src/tree-draw.sh | src/tree-scan.sh | \
@@ -202,7 +203,8 @@ for snippet in svg-load spatial-index canvas-update canvas-fit draw-grid draw-pa
     add-line history-push history-step select-all ctrl-keys add-arrow add-rect edit-escape \
     node-edit-check add-node add-text arrow-delta nudge doc-xml page-save copy-ready attr-nums \
     rect-select-move rect-select draw-rect-select selection-doc paste-at paste delete-selection \
-    editor-cursor draw-release editor-waits mouse-world canvas-press; do
+    editor-cursor draw-release editor-waits mouse-world canvas-press move-start move-delta \
+    rect-select-shows; do
     mutant missing "${snippet}.sh not written" "src/${snippet}.sh" '/^cat << EOF$/,/^EOF$/d'
 done
 
@@ -641,7 +643,7 @@ mutant bug "arrows don't move text" src/nudge.sh \
 mutant bug "arrows move a node's y by the x change" src/nudge.sh \
     's/let shift = if is_x { \${v}dx } else { \${v}dy };/let shift = ${v}dx;/'
 mutant bug "the hints don't say the arrows move" src/hud-hints.sh \
-    's/, arrows: move//'
+    's/, arrows (Shift: by 20) or drag: move//'
 # the Pins and Connectors templates (steps 11 and 12), kept as examples
 mutant bug "the pins example lost its final node's dot" docs/examples/pins.svg \
     '/<circle cx="696" cy="131" r="6"/d'
@@ -755,9 +757,31 @@ mutant bug "a rect edits a line" src/rect-select.sh \
 mutant bug "a rect with nodes selected selects anyway" src/rect-select.sh \
     's/= if \${!selection}\.ids\.is_empty() {/= if true {/'
 mutant bug "the hints don't say a drag selects" src/hud-hints.sh \
-    "s/drag: select what's inside, //"
+    "s/drag: move a shape or select what's inside, //"
 mutant bug "a node's attributes are dropped at load" src/svg-load.sh \
     's/^                    Ok(attr) => attrs\.push((/                    Ok(attr) if attr.key.as_ref() == b"id" => {}\n                    Ok(attr) => attrs.push((/'
+
+# ---- node movement (act.svg@39009e2 and @89f5337, step 25) ----
+# TDDTEST18 FTR: Shift + an arrow moves 20
+mutant bug "Shift + an arrow moves 1" src/arrow-delta.sh \
+    's/let \${v}step = if \${!shift} { SHIFT_NUDGE } else { 1\.0 };/let ${v}step = 1.0;/'
+# gh-17: click-drag to move nodes
+mutant bug "a drag on empty space moves the selection" src/move-start.sh \
+    's/let mut \${!moving} = \${!hit}\.is_some() \&\& /let mut ${!moving} = /'
+mutant bug "a drag on a selected node selects just that node" src/move-start.sh \
+    's/let \${v}on_selected = \${!selection}\.ids\.iter()/let ${v}on_selected = false \&\& ${!selection}.ids.iter()/'
+mutant bug "a drag on a lone node selects with a rect" src/move-start.sh \
+    's/    if \${!hit}\.is_some() \&\& !\${v}on_selected \&\& let Some(alone) = \${v}alone {/    if false \&\& let Some(alone) = ${v}alone {/'
+mutant bug "a drag on a rect around its labels moves the rect" src/move-start.sh \
+    's/\.all(|entry| entry\.data == hit)/.all(|_| true)/'
+mutant bug "a drag on a rect around its labels leaves the selection" src/move-start.sh \
+    's/(\${v}on_selected || !\${!selection}\.ids\.is_empty())/${v}on_selected/'
+mutant bug "a drag moves the whole way again each frame" src/move-delta.sh \
+    's/let \${!delta} = \${v}total - \${!moved};/let ${!delta} = ${v}total;/'
+mutant bug "a drag moves by fractions" src/move-delta.sh \
+    's/let \${v}total = (\${!pos} - \${!from})\.round() + Vec2::ZERO;/let ${v}total = ${!pos} - ${!from};/'
+mutant bug "a press that will move shows the rect select first" src/rect-select-shows.sh \
+    's/ \&\& \${!grab}\.is_none();/;/'
 
 # ---- <g> groups ----
 mutant bug "a right-click outside any group selects the clicked node" src/select-group.sh \
@@ -859,7 +883,7 @@ mutant bug "a drag ends a shape whose first point was dropped" src/draw-release.
 mutant bug "the hints don't say a drag draws" src/hud-hints.sh \
     's/"click twice or drag: draw {}, /"click twice: draw {}, /'
 mutant bug "the hints don't say how to copy, cut and delete" src/hud-hints.sh \
-    's/arrows: move, Ctrl-C\/Ctrl-X: copy\/cut, Backspace: delete, click again/arrows: move, click again/'
+    's/or drag: move, Ctrl-C\/Ctrl-X: copy\/cut, Backspace: delete, click again/or drag: move, click again/'
 mutant bug "the hints don't say Ctrl-V pastes" src/hud-hints.sh \
     's/its group, Ctrl-V: paste, wheel/its group, wheel/'
 
