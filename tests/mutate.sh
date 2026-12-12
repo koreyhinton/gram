@@ -374,6 +374,7 @@ mutant bug "a click misses the box's edge" src/hit-test.sh \
     's/\.locate_all_at_point(\[\${!pos}\.x, \${!pos}\.y\])/.locate_all_at_point([${!pos}.x + 0.5, ${!pos}.y + 0.5])/'
 mutant bug "overlaps give the last node, not the first" src/hit-test.sh \
     's/(node\.tag != "text", swimlane, \*id)/(node.tag != "text", swimlane, usize::MAX - *id)/'
+# TDDTEST33 FIX (act.svg@8fcef75): a click on a selected node deselects it
 mutant bug "a second click doesn't deselect" src/select.sh \
     's/\${!selection}\.ids\.retain(|other| \*other != id);/let _ = id;/'
 mutant bug "a new selection isn't the one being edited" src/select.sh \
@@ -425,6 +426,19 @@ mutant bug "a line starts 5 past the press" src/add-line.sh \
 # stopped following at 700)
 mutant bug "a drag stops following at 700" src/draw-release.sh \
     's/{ Some(\${!pos}) }/{ Some(${!pos}.min(vec2(700.0, 700.0))) }/' "draw select"
+
+# ---- node mappings test (act.svg@8fcef75, @05ff419, step 23) ----
+# TDDTEST32 FIX: a line's click box spans its ends whichever way it was drawn
+mutant bug "a backwards line's click box is empty" src/mouse-rects.sh \
+    's/                min_x = x1\.min(x2) - 1\.0;/                min_x = x1 - 1.0;/'
+# TDDTEST35 FIX, TDDTEST36 FIX: numbers written as JS wrote them
+mutant bug "a drawn line's end is written as 40.0" src/add-line.sh \
+    's/("x2"\.to_string(), format!("{}", \${v}at\.x))/("x2".to_string(), format!("{:?}", ${v}at.x))/' "draw select"
+mutant bug "a drawn rect's width is written as 30.0" src/add-rect.sh \
+    's/("width"\.to_string(), format!("{}", \${v}size\.x))/("width".to_string(), format!("{:?}", ${v}size.x))/' "draw select"
+# TDDTEST37 FIX: a rect select takes lines too
+mutant bug "a rect select leaves lines out" src/rect-select.sh \
+    's/                bounds\.x > \${v}min\.x$/                ${!doc}.nodes[*id].tag != "line" \&\& bounds.x > ${v}min.x/'
 
 # gh-21 (act.svg@a1a4829): the mouse on a panned, zoomed page
 mutant bug "the mouse ignores the pan" src/mouse-world.sh \

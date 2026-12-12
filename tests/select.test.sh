@@ -88,6 +88,18 @@ export ${v}rect_From=from
 export ${v}rect_Nodes=doc.nodes
 export ${v}rect_Radius=radius
 export ${v}line_Width=width
+# the other drawing modes, for the drawing order permutations (TDD 32)
+export ${v}arrow_Pos=pos
+export ${v}arrow_From=from
+export ${v}arrow_Nodes=doc.nodes
+export ${v}node_Pos=pos
+export ${v}node_Mode=mode
+export ${v}node_Nodes=doc.nodes
+export ${v}text_Pos=pos
+export ${v}text_Nodes=doc.nodes
+export ${v}text_Selection=text_selection
+export ${v}text_Mode=mode
+export ${v}text_Open=text_open
 # the arrow keys
 export ${v}arrows_Events=events
 export ${v}arrows_Delta=delta
@@ -794,6 +806,12 @@ fn move_by(doc: &mut Doc, selection: &mut Selection, movee: usize, dx: f32, dy: 
         let (old, new) = (mover_was[i], shifted(&mover_was, dx, dy)[i]);
         edit_text = edit_text.replacen(&format!(r#" {}="{}""#, name, old), &format!(r#" {}="{}""#, name, new), 1);
     }
+    // a polyline moves every point (act.svg@8fcef75's MoveTester)
+    if doc.nodes[id].tag == "polyline" {
+        let join = |points: &[f64]| points.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(" ");
+        let (old, new) = (join(&mover_was), join(&shifted(&mover_was, dx, dy)));
+        edit_text = edit_text.replacen(&format!(r#"points="{}""#, old), &format!(r#"points="{}""#, new), 1);
+    }
     let edit_text = format!("<svg>{}</svg>", edit_text);
     ` ./svg-load.sh ${v}eload_ `
     let before = doc.nodes[id].clone();
@@ -1276,5 +1294,154 @@ fn a_rect_select_on_a_panned_and_zoomed_canvas_selects_what_it_surrounds() {
     ` ./rect-select.sh ${v}rsel_ `
 
     assert_eq!(selection.ids, vec![2, 4, 3]);
+}
+// ---- node mappings test (act.svg@8fcef75, 05ff419; step 23) ----
+
+// the middle of a node's click box: where a click picks it
+fn middle(node: &Node) -> Vec2 {
+    vec2(node.bounds.x + node.bounds.w / 2.0, node.bounds.y + node.bounds.h / 2.0)
+}
+
+// TDD TEST 32 - DRAWING ORDER PERMUTATIONS TEST: each kind drawn as the app
+// draws it (a line, a rect or rounded rect, an initial node, an arrow, a
+// text), the movee clicked, then the mover; editing the mover's place moves
+// both. Each pair gets a page of its own (the old test drew all 25 pairs on
+// one page, spaced so they didn't overlap).
+#[test]
+fn tdd_32_every_kind_drawn_maps_its_move_onto_every_kind() {
+    let kinds = ["line", "rect", "circle", "polyline", "text"];
+    let mut rounded = false;
+    for mover_kind in kinds {
+        for movee_kind in kinds {
+            let mut doc = Doc::default();
+            let mut from: Option<Vec2> = None;
+            let width = "1";
+            for (kind, x, y) in [(movee_kind, 300.0f32, 300.0f32), (mover_kind, 100.0, 100.0)] {
+                rounded = !rounded;
+                let radius = if rounded { "0" } else { "10" };
+                let mut mode = 0u8;
+                if kind == "line" {
+                    `drag ./add-line.sh ${v}line_ x y "x + 5.0" "y + 5.0"`
+                }
+                if kind == "rect" {
+                    `drag ./add-rect.sh ${v}rect_ x y "x + 15.0" "y + 15.0"`
+                }
+                if kind == "circle" {
+                    let pos = vec2(x, y);
+                    mode = 6;
+                    ` ./add-node.sh ${v}node_ `
+                }
+                if kind == "polyline" {
+                    `drag ./add-arrow.sh ${v}arrow_ x y "x + 25.0" "y + 25.0"`
+                }
+                if kind == "text" {
+                    let pos = vec2(x, y);
+                    let mut text_selection = Selection::default();
+                    ` ./add-text.sh ${v}text_ `
+                    assert!(text_open);
+                }
+                assert_eq!(doc.nodes.last().map(|node| node.tag.as_str()), Some(kind), "{} drawn", kind);
+                let _ = mode;
+            }
+            ` ./attr-nums.sh ${v}nums_ `
+            ` ./mouse-rects.sh ${v}rects_ `
+            ` ./spatial-index.sh ${v}index_ `
+            let mut selection = Selection::default();
+            for id in [0usize, 1] {
+                let pos = middle(&doc.nodes[id]);
+                ` ./hit-test.sh ${v}hit_ `
+                assert_eq!(hit, Some(id), "{} -> {}: clicking the {}", mover_kind, movee_kind, doc.nodes[id].tag);
+                ` ./select.sh ${v}sel_ `
+            }
+            move_by(&mut doc, &mut selection, 0, -20.0, 5.0);
+        }
+    }
+}
+
+// TDD TEST 33 - CLICK-SELECT THEN CLICK DESELECTS (on the arrow at 375, 79)
+#[test]
+fn tdd_33_a_click_selects_and_a_second_deselects() {
+    let svg_text = SVG_EX;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let pos = vec2(375.0, 79.0);
+    for _ in 0..2 {
+        ` ./hit-test.sh ${v}hit_ `
+        ` ./select.sh ${v}sel_ `
+    }
+    assert!(selection.ids.is_empty());
+}
+
+// TDD TEST 34 - CLICK-SELECT, CLICK-DESELECT, THEN CLICK AGAIN SELECTS
+#[test]
+fn tdd_34_a_third_click_selects_again() {
+    let svg_text = SVG_EX;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let pos = vec2(375.0, 79.0);
+    // selected, deselected, selected again
+    for want in [vec![1], vec![], vec![1]] {
+        ` ./hit-test.sh ${v}hit_ `
+        ` ./select.sh ${v}sel_ `
+        assert_eq!(selection.ids, want);
+    }
+}
+
+// TDD TEST 35 - NODE X,Y ATTRIBUTE SHOULD BE A STRING TYPE: a dragged line's
+// end is written as JS wrote a number ("40", not "40.0")
+#[test]
+fn tdd_35_a_dragged_lines_end_is_written_as_a_plain_number() {
+    let mut doc = Doc::default();
+    let mut from: Option<Vec2> = None;
+    let width = "1";
+    `drag ./add-line.sh ${v}line_ 10.0 10.0 40.0 10.0`
+    assert_eq!((attr(&doc.nodes[0], "x2"), attr(&doc.nodes[0], "y2")), ("40", "10"));
+}
+
+// TDD TEST 36 - NODE WIDTH,HEIGHT ATTRIBUTE SHOULD BE A STRING TYPE
+#[test]
+fn tdd_36_a_dragged_rects_size_is_written_as_a_plain_number() {
+    let mut doc = Doc::default();
+    let mut from: Option<Vec2> = None;
+    let radius = "0";
+    `drag ./add-rect.sh ${v}rect_ 10.0 10.0 40.0 20.0`
+    assert_eq!((attr(&doc.nodes[0], "width"), attr(&doc.nodes[0], "height")), ("30", "10"));
+}
+
+// TDD TEST 37 - RECTANGULAR SELECTION OF DIAGONAL LINE: it's selected, and
+// being the only one, it's the one being edited (drawn in EDIT_COLOR)
+#[test]
+fn tdd_37_a_rect_around_a_diagonal_line_selects_it() {
+    let mut doc = Doc::default();
+    let mut from: Option<Vec2> = None;
+    let width = "1";
+    `drag ./add-line.sh ${v}line_ 20.0 200.0 80.0 260.0`
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let (from, to) = (vec2(10.0, 190.0), vec2(90.0, 270.0));
+    ` ./rect-select.sh ${v}rsel_ `
+    assert_eq!(selection.ids, vec![0]);
+}
+// TDDTEST32 FIX: a line drawn backwards (up and left) has a click box too
+#[test]
+fn a_line_drawn_backwards_can_be_clicked() {
+    let mut doc = Doc::default();
+    let mut from: Option<Vec2> = None;
+    let width = "1";
+    `drag ./add-line.sh ${v}line_ 200.0 200.0 100.0 150.0`
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let pos = vec2(150.0, 175.0);
+    ` ./hit-test.sh ${v}hit_ `
+    assert_eq!(hit, Some(0));
 }
 EOF
