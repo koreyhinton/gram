@@ -92,8 +92,9 @@ const STRAIGHTEN: f32 = 11.0;
 // an arrowhead's arms: at 45 degrees from the shaft, ARROW_ARM long (the old
 // app's straight-arrow head, 10 back and 10 across)
 const ARROW_ARM: f32 = 14.142136;
-// a rect whose click box is wider and higher than this is a swimlane: it
-// comes after every other shape when a click picks one (until step 26)
+// a rect whose click box is wider and higher than this is a swimlane: a
+// rect select takes it last for the node Enter edits (rect-select.sh). A
+// click needs no rule for it: the nearest edge wins (hit-test.sh)
 const SWIMLANE_W: f32 = 200.0;
 const SWIMLANE_H: f32 = 300.0;
 // Esc twice drops an open edit: the second Esc must come within this many
