@@ -174,7 +174,7 @@ tests_for() {
         src/copy-ready.sh | src/doc-xml.sh | src/page-save.sh) echo save ;;
         src/selection-doc.sh | src/paste-at.sh | src/paste.sh | src/delete-selection.sh) echo clipboard ;;
         src/editor-cursor.sh | src/editor-waits.sh) echo editor ;;
-        src/draw-release.sh) echo draw ;;
+        src/canvas-press.sh | src/draw-release.sh) echo draw ;;
         src/mouse-world.sh) echo draw select ;;
         src/arrow-delta.sh | src/map.sh | src/rect-select-move.sh | src/rect-select.sh) echo select ;;
         src/attr-nums.sh) echo svg_load ;;
@@ -202,7 +202,7 @@ for snippet in svg-load spatial-index canvas-update canvas-fit draw-grid draw-pa
     add-line history-push history-step select-all ctrl-keys add-arrow add-rect edit-escape \
     node-edit-check add-node add-text arrow-delta nudge doc-xml page-save copy-ready attr-nums \
     rect-select-move rect-select draw-rect-select selection-doc paste-at paste delete-selection \
-    editor-cursor draw-release editor-waits mouse-world; do
+    editor-cursor draw-release editor-waits mouse-world canvas-press; do
     mutant missing "${snippet}.sh not written" "src/${snippet}.sh" '/^cat << EOF$/,/^EOF$/d'
 done
 
@@ -540,10 +540,14 @@ mutant bug "every rect is a swimlane" src/hit-test.sh \
 mutant bug "a rect drawn up or left keeps its first click as the corner" src/add-rect.sh \
     's/let \${v}corner = start\.min(\${v}at);/let ${v}corner = start;/'
 # TDDTEST7 FTR: arrows
+# TDDTEST40: an arrow snaps to a right angle
 mutant bug "a nearly upright arrow isn't straightened" src/add-arrow.sh \
     's/            if (\${v}at\.x - start\.x)\.abs() < STRAIGHTEN {/            if false {/'
 mutant bug "a nearly level arrow isn't straightened" src/add-arrow.sh \
     's/            if (\${v}at\.y - start\.y)\.abs() < STRAIGHTEN {/            if false {/'
+# TDDTEST41 FIX: a press outside the drawing adds nothing (the tree panel)
+mutant bug "a press over the tree panel draws" src/canvas-press.sh \
+    's/let \${v}on_canvas = \${!mouse}\.x >= TREE_W \&\& /let ${v}on_canvas = /'
 mutant bug "arrowhead arms are 10 long" src/models.sh \
     's/^const ARROW_ARM: f32 = 14\.142136;/const ARROW_ARM: f32 = 10.0;/'
 mutant bug "the arrowhead's arms are swapped" src/add-arrow.sh \
@@ -724,7 +728,10 @@ mutant bug "a rect select shows only once it has a size" src/draw-rect-select.sh
     's/\.ceil()\.max(1\.0) as usize/.ceil() as usize/'
 # TDDTEST23 FTR
 mutant bug "a rect select doesn't grow with the mouse" src/draw-rect-select.sh \
-    's/vec2(\${!to}\.x, \${!from}\.y),/${!from},/; s/^        \${!to},$/        ${!from},/; s/vec2(\${!from}\.x, \${!to}\.y),/${!from},/'
+    's/let \${v}size = (\${!to} - \${!from})\.abs();/let ${v}size = Vec2::ZERO;/'
+# TDDTEST39 FIX
+mutant bug "a backwards rect select shows from the press" src/draw-rect-select.sh \
+    's/let \${v}corner = \${!from}\.min(\${!to});/let ${v}corner = ${!from};/'
 # TDDTEST24 FIX
 mutant bug "a click on empty space keeps the selection" src/select.sh \
     's/    if \${!hit}\.is_none() {/    if false {/'
@@ -738,6 +745,7 @@ mutant bug "a press is a drag by world distance" src/rect-select-move.sh \
     's/ \* \${!zoom} > DRAG_PX/ > DRAG_PX/'
 mutant bug "a drag that comes back is a click" src/rect-select-move.sh \
     's/\${!drag} = \${!drag} || /${!drag} = /'
+# TDDTEST38: a rect dragged backwards
 mutant bug "a rect works only from its top left corner" src/rect-select.sh \
     's/let \${v}min = \${!from}\.min(\${!to});/let ${v}min = ${!from};/; s/let \${v}max = \${!from}\.max(\${!to});/let ${v}max = ${!to};/'
 mutant bug "a rect takes a node it only touches" src/rect-select.sh \

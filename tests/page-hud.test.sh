@@ -248,6 +248,20 @@ fn tdd_23_a_rect_select_grows_with_the_mouse() {
     assert_eq!(shown, Rect::new(-1.0, -1.0, 253.0, 15.0));
 }
 
+// TDD TEST 39 - BACKWARDS RECTANGULAR SELECTION DISPLAYS CORRECTLY: pressed
+// at the page's bottom right corner, moved to its top left, the rect covers
+// the page (act.svg@fbc4dc3: the marker kept the press as its corner)
+#[test]
+fn tdd_39_a_rect_dragged_backwards_shows_where_it_was_dragged() {
+    let (from, to, zoom) = (vec2(750.0, 750.0), vec2(0.0, 0.0), 1.0f32);
+
+    ` ./draw-rect-select.sh ${v}rsdraw_ `
+
+    let shown = dotted_box();
+    assert!(shown.x <= 0.0 && shown.y <= 0.0, "{:?}", shown);
+    assert_eq!(shown, Rect::new(-2.0, -2.0, 754.0, 754.0));
+}
+
 #[test]
 fn the_hints_say_how_to_edit_once_something_is_selected() {
     let mode = 0u8;

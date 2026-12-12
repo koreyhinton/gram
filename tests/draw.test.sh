@@ -36,6 +36,11 @@
 #       <text x y fill="black">?</text> 7 left and 3 below it, selects only
 #       it, goes back to mode 0 and sets Open (declared here) so the caller
 #       opens it in the editor.
+#   canvas-press.sh  binds Mouse, Left, Right, Space, Editing, Click and
+#       RightClick. A press counts (Click, RightClick) only right of the tree
+#       panel (TREE_W), never with the editor open; Space held makes a left
+#       press a pan. The page sheet's edge is no bound: the canvas is
+#       infinite (act.svg@1079359, gh-33).
 
 : "${NSMAP:?set NSMAP (see test.sh)}"
 
@@ -92,6 +97,14 @@ export ${v}drel_End=end
 export ${v}world_Canvas=canvas
 export ${v}world_Mouse=screen
 export ${v}world_World=mouse
+# a press on the canvas, not the tree (act.svg@1079359)
+export ${v}press_Mouse=screen
+export ${v}press_Left=left
+export ${v}press_Right=right
+export ${v}press_Space=space
+export ${v}press_Editing=editing
+export ${v}press_Click=canvas_click
+export ${v}press_RightClick=canvas_right_click
 
 # a drag in a two-click mode (the drag helper below)
 export ${v}dmove_From=drag_press.from
@@ -705,5 +718,45 @@ fn a_drag_on_a_panned_and_zoomed_canvas_draws_under_the_mouse() {
 
     let ends: Vec<&str> = doc.nodes[0].attrs[..4].iter().map(|(_, value)| value.as_str()).collect();
     assert_eq!(ends, vec!["350", "200", "450", "300"]);
+}
+// TDD TEST 40 - POLYLINE SNAPS TO RIGHT-ANGLE (act.svg@62df140: x 4 is
+// within 11 of the press's 1, so the arrow comes out upright)
+#[test]
+fn tdd_40_an_arrow_snaps_to_a_right_angle() {
+    let svg_text = r#"<svg></svg>"#;
+    ` ./svg-load.sh ${v}load_ `
+    let mut from: Option<Vec2> = None;
+    `drag ./add-arrow.sh ${v}arrow_ 1.0 1.0 4.0 40.0`
+    let points = &doc.nodes[0].attrs[0].1;
+    assert!(points.starts_with("1 1 1 40 "), "{}", points);
+}
+
+// TDD TEST 41 - OUT OF BOUNDS DRAW DOES NOT ADD NEW NODE (act.svg@1079359,
+// gh-33). The JS pressed at x 800, past the browser's 750-wide frame. gram's
+// canvas has no edge, so the bound is the tree panel: a press over it draws
+// nothing, and a press off the page sheet still draws.
+#[test]
+fn tdd_41_a_press_over_the_tree_draws_nothing() {
+    let svg_text = r#"<svg></svg>"#;
+    ` ./svg-load.sh ${v}load_ `
+    let mut from: Option<Vec2> = None;
+    let (width, radius) = ("1", "0");
+    let (left, right, space, editing) = (true, false, false, false);
+
+    // over the tree panel
+    let screen = vec2(TREE_W - 10.0, 100.0);
+    ` ./canvas-press.sh ${v}press_ `
+    if canvas_click {
+        `drag ./add-line.sh ${v}line_ 800.0 100.0 600.0 100.0`
+    }
+    assert_eq!(doc.nodes.len(), 0);
+
+    // on the canvas, at x 800, right of the page sheet
+    let screen = vec2(TREE_W + 10.0, 100.0);
+    ` ./canvas-press.sh ${v}press_ `
+    if canvas_click {
+        `drag ./add-line.sh ${v}line_ 800.0 100.0 600.0 100.0`
+    }
+    assert_eq!(doc.nodes.len(), 1);
 }
 EOF

@@ -1444,4 +1444,19 @@ fn a_line_drawn_backwards_can_be_clicked() {
     ` ./hit-test.sh ${v}hit_ `
     assert_eq!(hit, Some(0));
 }
+
+// TDD TEST 38 - BACKWARDS RECTANGULAR SELECTION: a drag from the page's
+// bottom right corner to its top left selects what's inside
+#[test]
+fn tdd_38_a_rect_dragged_backwards_selects() {
+    let svg_text = SVG_EX;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let (from, to) = (vec2(750.0, 750.0), vec2(0.0, 0.0));
+    ` ./rect-select.sh ${v}rsel_ `
+    assert!(!selection.ids.is_empty());
+}
 EOF

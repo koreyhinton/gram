@@ -84,6 +84,11 @@ export ${v}sel_Hit=hit
 export ${v}group_Doc=page.doc
 export ${v}group_Hit=hit
 export ${v}group_Selection=page.selection
+# a press on the canvas, not the tree (canvas-press)
+export ${v}press_Mouse=mouse
+export ${v}press_Editing=editing
+export ${v}press_Click=canvas_click
+export ${v}press_RightClick=canvas_right_click
 # a press in select mode: a click, or a drag that selects with a rect
 export ${v}rsmove_From=press.from
 export ${v}rsmove_Pos=mouse_world
@@ -870,14 +875,13 @@ cat << EOF
             }
             let editing = ws.edit.is_some();
 
-            // a left press on the canvas (not the tree, not a pan) selects or draws
+            // a left press on the canvas (not the tree, not a pan) selects or
+            // draws; a right click on the canvas selects a group
             let mouse = Vec2::from(mouse_position());
-            let canvas_click = is_mouse_button_pressed(MouseButton::Left)
-                && mouse.x >= TREE_W
-                && !is_key_down(KeyCode::Space)
-                && !editing;
-            // a right click on the canvas selects a group
-            let canvas_right_click = is_mouse_button_pressed(MouseButton::Right) && mouse.x >= TREE_W && !editing;
+            let ${v}press_Left = is_mouse_button_pressed(MouseButton::Left);
+            let ${v}press_Right = is_mouse_button_pressed(MouseButton::Right);
+            let ${v}press_Space = is_key_down(KeyCode::Space);
+            ` ./canvas-press.sh ${v}press_ `
 
             // the open page's update: its view, and what a click does to it
             if let Some(i) = ws.open {
