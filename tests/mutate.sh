@@ -535,7 +535,8 @@ mutant bug "a line that follows moves only its start" src/map.sh \
 mutant bug "a line follows a line by its start" src/map.sh \
     's/let line_to_line = \${!after}\.tag == "line" \&\& is_line;/let line_to_line = false;/'
 # TDDTEST5 FTR: a swimlane loses a click to what's inside it, and since
-# step 26 (TDDTEST43 FIX) any shape to one whose edge is nearer
+# step 26 (TDDTEST43 FIX) any shape to one whose edge is nearer; TDDTEST47
+# FIX: the move picks the same way (move-start.sh takes hit-test's pick)
 mutant bug "a click picks the first box, not the nearest edge" src/hit-test.sh \
     's/a\.0\.total_cmp(\&b\.0)\.then(a\.1\.cmp(\&b\.1))/a.1.cmp(\&b.1)/'
 mutant bug "a rect drawn up or left keeps its first click as the corner" src/add-rect.sh \

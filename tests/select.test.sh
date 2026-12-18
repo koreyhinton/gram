@@ -1947,4 +1947,35 @@ fn tdd_46_every_kind_dragged_keeps_its_offset_to_every_kind() {
         }
     }
 }
+// ---- act.svg@4fb7de7: move an inner selected rect (CT/35) ----
+
+// TDD TEST 47 - DRAGGING SELECTED EMPTY RECT INSIDE RECT MOVES INNER RECT: the
+// recorded session, less the frame offset (750, 88): the example cut away
+// (here, an empty page), a big rect dragged out and an empty one inside it,
+// then in mode 0 a click on the inner rect and a drag from the same spot.
+// The inner rect moves; the outer one stays.
+#[test]
+fn tdd_47_a_drag_on_a_selected_inner_rect_moves_it() {
+    let mut doc = Doc::default();
+    let mut from: Option<Vec2> = None;
+    let radius = "0";
+    `drag ./add-rect.sh ${v}rect_ 54.0 44.0 221.0 537.0`
+    `drag ./add-rect.sh ${v}rect_ 103.0 196.0 183.0 325.0`
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let mut history = History::default();
+
+    let pos = vec2(139.0, 272.0);
+    ` ./hit-test.sh ${v}hit_ `
+    ` ./select.sh ${v}sel_ `
+    assert_eq!(selection.ids, vec![1]);
+
+    `move_drag 139.0 272.0 141.0 338.0`
+
+    assert!(moving);
+    assert_eq!((attr(&doc.nodes[1], "x"), attr(&doc.nodes[1], "y")), ("105", "262"));
+    assert_eq!((attr(&doc.nodes[0], "x"), attr(&doc.nodes[0], "y")), ("54", "44"));
+}
 EOF
