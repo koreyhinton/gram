@@ -161,7 +161,7 @@ mutant() { MT_KINDS+=("$1"); MT_NAMES+=("$2"); MT_FILES+=("$3"); MT_SEDS+=("$4")
 tests_for() {
     case "$1" in
         src/canvas-fit.sh | src/canvas-update.sh) echo canvas ;;
-        docs/examples/pins.svg | docs/examples/collab.svg | src/add-arrow.sh | src/add-line.sh | src/add-node.sh | \
+        docs/examples/pins.svg | docs/examples/collab.svg | docs/examples/decision.svg | src/add-arrow.sh | src/add-line.sh | src/add-node.sh | \
             src/add-rect.sh | src/add-text.sh | src/models.sh) echo draw ;;
         src/draw-doc.sh) echo draw_doc ;;
         src/edit-escape.sh | src/editor-open.sh | src/editor-pick.sh | src/editor-poll.sh | \
@@ -691,6 +691,9 @@ mutant bug "the pins example lost its final node's dot" docs/examples/pins.svg \
 # the Collab add-on palette (act.svg@a1a4829, step 21)
 mutant bug "the collab example lost its dashed divider" docs/examples/collab.svg \
     '/<line x1="110" y1="140" x2="590" y2="140"/d'
+# the Decision add-on palette (act.svg@3388b6d, CT/45)
+mutant bug "the decision example lost its first decision node" docs/examples/decision.svg \
+    '/<polyline points="279 212 286 195 /d'
 
 # ---- save and copy the page (act.svg@df9a465, step 16) ----
 # TDDTEST19 FTR, TDDTEST20 FTR: Ctrl-S and Ctrl-Shift-C

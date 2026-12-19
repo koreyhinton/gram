@@ -639,19 +639,22 @@ fn the_swim3_example_opens_with_lanes_that_lose_clicks_to_the_header_line() {
 // the old Pins (devbox@716c2d6) and Connectors (devbox@c8a9616) templates,
 // as docs/examples files: each opens, with every node the template had
 #[test]
-fn the_pins_connectors_and_collab_examples_open() {
+fn the_pins_connectors_collab_and_decision_examples_open() {
     for (file, want) in [
-        ("pins.svg", [("text", 8), ("circle", 3), ("rect", 6), ("polyline", 5)]),
-        ("connectors.svg", [("text", 9), ("circle", 5), ("rect", 2), ("polyline", 4)]),
+        ("pins.svg", vec![("text", 8), ("circle", 3), ("rect", 6), ("polyline", 5)]),
+        ("connectors.svg", vec![("text", 9), ("circle", 5), ("rect", 2), ("polyline", 4)]),
         // the Collab add-on palette (act.svg@a1a4829, gh-24): its comment
         // isn't a node
-        ("collab.svg", [("text", 16), ("circle", 1), ("rect", 4), ("line", 4)]),
+        ("collab.svg", vec![("text", 16), ("circle", 1), ("rect", 4), ("line", 4)]),
+        // the Decision add-on palette (act.svg@3388b6d, CT/45): questions
+        // inside wide, six-sided decision nodes
+        ("decision.svg", vec![("text", 18), ("circle", 3), ("rect", 3), ("line", 10), ("polyline", 18)]),
     ] {
         let path = format!("{}/docs/examples/{}", env!("CARGO_MANIFEST_DIR"), file);
         let svg_text = std::fs::read_to_string(&path).unwrap();
         ` ./svg-load.sh ${v}load_ `
         assert_eq!(error, None, "{}", file);
-        for (tag, count) in want {
+        for &(tag, count) in &want {
             assert_eq!(doc.nodes.iter().filter(|node| node.tag == tag).count(), count, "{} {}", file, tag);
         }
         assert_eq!(doc.nodes.len(), want.iter().map(|(_, count)| count).sum::<usize>(), "{}", file);
