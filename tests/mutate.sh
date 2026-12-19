@@ -180,7 +180,7 @@ tests_for() {
             src/rect-select-shows.sh | src/rect-select.sh) echo select ;;
         src/attr-nums.sh) echo svg_load ;;
         src/history-push.sh | src/history-step.sh | src/select-all.sh) echo undo ;;
-        src/page-error.sh | src/tree-click.sh | src/tree-draw.sh | src/tree-scan.sh | \
+        src/page-error.sh | src/page-reload.sh | src/tree-click.sh | src/tree-draw.sh | src/tree-scan.sh | \
             src/workspace-args.sh) echo workspace ;;
         src/hit-test.sh | src/node-xml.sh | src/spatial-index.sh) echo draw select ;;
         src/node-apply.sh) echo save select ;;
@@ -204,7 +204,7 @@ for snippet in svg-load spatial-index canvas-update canvas-fit draw-grid draw-pa
     node-edit-check add-node add-text arrow-delta nudge doc-xml page-save copy-ready attr-nums \
     rect-select-move rect-select draw-rect-select selection-doc paste-at paste delete-selection \
     editor-cursor draw-release editor-waits mouse-world canvas-press move-start move-delta \
-    rect-select-shows; do
+    rect-select-shows page-reload; do
     mutant missing "${snippet}.sh not written" "src/${snippet}.sh" '/^cat << EOF$/,/^EOF$/d'
 done
 
@@ -215,6 +215,16 @@ mutant bug "a broken attribute loads without an error" src/svg-load.sh \
     's/\${!error} = Some(format!("invalid attribute in/let _ = Some(format!("invalid attribute in/'
 mutant bug "a file without an <svg> root loads without an error" src/svg-load.sh \
     's/    if \${!error}\.is_none() \&\& !\${v}seen_root {/    if false {/'
+mutant bug "a file that stops early loads without an error" src/svg-load.sh \
+    's/let Some(unclosed) = \${v}open\.last()/let Some(unclosed) = ${v}open.last().filter(|_| false)/' "svg_load"
+mutant bug "a save that doesn't parse blanks the page" src/page-reload.sh \
+    's/if \${!error}\.is_some() \&\& \${!page}\.error\.is_none() {/if false {/'
+mutant bug "a kept drawing passes for the file's" src/page-reload.sh \
+    '/\.saved = Doc::default();/d'
+mutant bug "a reload can't be undone" src/page-reload.sh \
+    '/\${!before} = Some(/d'
+mutant bug "undo goes back to a page that never opened" src/page-reload.sh \
+    's/if \${!page}\.error\.is_none() \&\& \${!doc} != /if ${!doc} != /'
 mutant bug "entities are dropped from text" src/svg-load.sh \
     "/\.text\.push('&');/d"
 mutant bug "text boxes ignore the character widths" src/mouse-rects.sh \

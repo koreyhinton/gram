@@ -208,7 +208,8 @@ fn invalid_xml_is_an_error() {
     ` ./attr-nums.sh ${v}nums_ `
     ` ./mouse-rects.sh ${v}rects_ `
 
-    assert!(error.is_some(), "expected an error, got {:?}", doc);
+    let error = error.unwrap_or_default();
+    assert!(error.starts_with("invalid svg at byte"), "{:?}", error);
 }
 
 #[test]
@@ -220,6 +221,17 @@ fn a_file_without_an_svg_root_is_an_error() {
     ` ./mouse-rects.sh ${v}rects_ `
 
     assert_eq!(error, Some("no <svg> root element".to_string()));
+}
+
+#[test]
+fn a_file_that_stops_early_is_an_error() {
+    let svg_text = r#"<svg><g><rect x="1" y="2"/>"#;
+
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+
+    assert_eq!(error, Some("invalid svg: <g> is never closed".to_string()));
 }
 
 // TDD TEST 27 - UPLOADS TEXT: an uploaded file replaced the page; gram reads

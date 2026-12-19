@@ -170,6 +170,15 @@ export ${v}nudge_Nums=nums
 # undo: a snapshot before each change, and Ctrl-Z / Ctrl-Y / Ctrl-A
 export ${v}push_History=page.history
 export ${v}push_Doc=page.doc
+# a file edit's save: the page again from its file
+export ${v}reload_Page=page
+export ${v}reload_Doc=doc
+export ${v}reload_Index=index
+export ${v}reload_Error=file_error
+export ${v}reload_Before=replaced
+export ${v}reload_Refused=refused
+export ${v}fpush_History=page.history
+export ${v}fpush_Doc=replaced
 export ${v}step_History=page.history
 export ${v}step_Doc=page.doc
 export ${v}step_Saved=page.saved
@@ -454,10 +463,12 @@ cat << EOF
             let mut edited: Option<String> = None;
             // a file edit saw a save: reload the page
             let mut reload = false;
+            // a file edit's editor exited (and didn't just hand the file off)
+            let mut finished = false;
             let mut done = false;
             if let Some(job) = ws.edit.as_mut() {
                 ` ./editor-poll.sh ${v}poll_ `
-                if let Some(reason) = failed {
+                if let Some(reason) = failed.clone() {
                     job.error = Some(reason);
                 }
                 // a node edit: its file when the editor exits, or, if the
@@ -482,7 +493,11 @@ cat << EOF
                     reload = changed;
                     // stop with the editor, unless it handed the file off and
                     // returned at once; then keep watching until Esc
-                    done = exited && job.error.is_none() && (job.waits || get_time() - job.started > HANDOFF_SECS);
+                    finished = exited && (job.waits || get_time() - job.started > HANDOFF_SECS);
+                    // a new save is judged afresh
+                    if reload && failed.is_none() {
+                        job.error = None;
+                    }
                 }
             }
 
@@ -532,7 +547,8 @@ cat << EOF
                 }
             }
 
-            // a file edit saved: the page again, from disk, as it now is
+            // a file edit saved: the page again, from disk, as it now is. One
+            // that doesn't parse leaves the drawing as it was and says why
             if reload && let Some(job_page) = ws.edit.as_ref().map(|job| job.page) {
                 let page = &mut ws.pages[job_page];
                 let (svg_text, read_error) = match std::fs::read_to_string(&page.path) {
@@ -545,18 +561,23 @@ cat << EOF
                 ` ./mouse-rects.sh ${v}rects_ `
                 ` ./spatial-index.sh ${v}index_ `
 
+                let file_error = read_error.or(load_error);
+
+                ` ./page-reload.sh ${v}reload_ `
+
                 // the page from before the reload can be undone back to
-                if doc != page.doc {
-                    ` ./history-push.sh ${v}push_ `
+                if let Some(replaced) = replaced {
+                    ` ./history-push.sh ${v}fpush_ `
                 }
-                page.saved = doc.clone();
-                page.doc = doc;
-                page.index = index;
-                page.error = read_error.or(load_error);
-                page.selection = Selection::default();
-                page.draw_from = None;
-                page.rect_select = None;
-                page.dirty = false;
+                if let Some(reason) = refused
+                    && let Some(job) = ws.edit.as_mut()
+                {
+                    job.error = Some(format!("not reloaded: {}", reason));
+                }
+            }
+            // a file edit ends with its editor, unless there's an error to show
+            if finished && ws.edit.as_ref().is_some_and(|job| job.error.is_none()) {
+                done = true;
             }
             if done {
                 ws.edit = None;
@@ -777,9 +798,9 @@ cat << EOF
                 page.dirty = page.doc != page.saved;
             }
 
-            // R: a refused node edit goes back to the editor, as it was left
+            // R: a refused edit goes back to the editor, as it was left
             let reopen = presses.contains(&KeyCode::R)
-                && ws.edit.as_ref().is_some_and(|job| job.kind == EditKind::Node && job.child.is_none() && job.error.is_some());
+                && ws.edit.as_ref().is_some_and(|job| job.child.is_none() && job.error.is_some());
             if reopen && let Some(job) = ws.edit.as_mut() {
                 let path = job.path.clone();
 
@@ -1178,13 +1199,13 @@ cat << EOF
             if let Some(job) = ws.edit.as_ref() {
                 let tag = job.before.as_ref().map(|node| node.tag.clone()).unwrap_or_default();
                 message = match (job.kind, job.child.is_some(), job.error.as_ref()) {
-                    (_, _, Some(err)) if job.kind == EditKind::Node => {
-                        format!("{}  -  R: edit again, Esc: drop the edit", err)
-                    }
-                    (_, _, Some(err)) => format!("{}  -  Esc: close", err),
-                    _ if job.warned_at.is_some_and(|at| get_time() - at < DROP_CONFIRM_SECS) => {
+                    (_, true, _) if job.warned_at.is_some_and(|at| get_time() - at < DROP_CONFIRM_SECS) => {
                         "an edit is open in your editor: finish it there (C-x #), or press Esc again to drop it".to_string()
                     }
+                    (EditKind::Node, _, Some(err)) => format!("{}  -  R: edit again, Esc: drop the edit", err),
+                    (EditKind::File, true, Some(err)) => err.clone(),
+                    // the keys first: a parser's error can run off the window
+                    (EditKind::File, false, Some(err)) => format!("R: edit again, Esc: close  -  {}", err),
                     (EditKind::Node, false, None) if job.watching => {
                         format!(
                             "watching {} for a save  -  Esc: stop",

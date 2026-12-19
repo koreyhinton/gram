@@ -158,5 +158,12 @@ cat << EOF
     if ${!error}.is_none() && !${v}seen_root {
         ${!error} = Some("no <svg> root element".to_string());
     }
+    // the parser takes a file that stops early for a whole one
+    if ${!error}.is_none()
+        && let Some(unclosed) = ${v}open.last()
+    {
+        let tag = unclosed.map_or("svg", |i| ${!doc}.nodes[i].tag.as_str());
+        ${!error} = Some(format!("invalid svg: <{}> is never closed", tag));
+    }
 
 EOF

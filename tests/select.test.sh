@@ -999,7 +999,8 @@ fn an_edit_that_isnt_one_element_is_refused() {
 
     let edit_text = r#"<svg><rect x="1"</svg>"#;
     ` ./svg-load.sh ${v}eload_ `
-    assert!(edit_error.is_some());
+    let edit_error = edit_error.unwrap_or_default();
+    assert!(edit_error.starts_with("invalid attribute in <rect>"), "{:?}", edit_error);
 }
 
 // ---- lines in the map (devbox@8faf51d) ----
