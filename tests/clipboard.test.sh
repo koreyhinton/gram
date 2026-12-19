@@ -45,7 +45,14 @@ export ${v}rsel_Selection=selection
 export ${v}ctrl_Presses=presses
 export ${v}ctrl_Ctrl=ctrl
 export ${v}ctrl_Shift=shift
+export ${v}ctrl_Editing=false
 export ${v}ctrl_Action=action
+# the same chords with the editor open
+export ${v}ectrl_Presses=presses
+export ${v}ectrl_Ctrl=ctrl
+export ${v}ectrl_Shift=shift
+export ${v}ectrl_Editing=true
+export ${v}ectrl_Action=edit_action
 export ${v}sdoc_Doc=\(\&doc\)
 export ${v}sdoc_Selection=\(\&selection\)
 export ${v}sdoc_Clip=clip
@@ -270,6 +277,22 @@ fn tdd_30_cut_deletes_the_selection() {
     assert_eq!(clip.nodes.len(), 5);
     assert_eq!(doc.nodes.len(), 0);
     assert_eq!(selection, Selection::default());
+}
+
+// TDD TEST 53 - PASTING INTO PART XML TEXTAREA WON'T RESULT IN A NODE PASTE
+// (act.svg@6669c7c, CT/42): while a node is open in the editor, Ctrl-V is the
+// editor's, as is every other chord
+#[test]
+fn tdd_53_ctrl_v_pastes_no_nodes_while_the_editor_is_open() {
+    let (ctrl, shift) = (true, false);
+    let presses = vec![KeyCode::V];
+    ` ./ctrl-keys.sh ${v}ctrl_ `
+    assert_eq!(action, Some(CtrlAction::Paste));
+    for key in [KeyCode::V, KeyCode::X, KeyCode::Z, KeyCode::Delete] {
+        let presses = vec![key];
+        ` ./ctrl-keys.sh ${v}ectrl_ `
+        assert_eq!(edit_action, None, "{:?}", key);
+    }
 }
 
 #[test]

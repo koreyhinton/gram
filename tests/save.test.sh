@@ -46,6 +46,7 @@ export ${v}save_Error=save_error
 export ${v}ctrl_Presses=presses
 export ${v}ctrl_Ctrl=ctrl
 export ${v}ctrl_Shift=shift
+export ${v}ctrl_Editing=false
 export ${v}ctrl_Action=action
 export ${v}apply_Edited=\(\&edited.nodes[0]\)
 export ${v}apply_Target=doc.nodes[id]

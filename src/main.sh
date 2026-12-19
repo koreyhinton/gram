@@ -218,6 +218,7 @@ export ${v}drel_End=draw_end
 export ${v}ctrl_Presses=presses
 export ${v}ctrl_Ctrl=ctrl
 export ${v}ctrl_Shift=shift
+export ${v}ctrl_Editing=editing
 export ${v}ctrl_Action=ctrl_action
 export ${v}note_Doc=ws.pages[i].doc
 export ${v}note_Note=note
@@ -603,8 +604,7 @@ cat << EOF
 
             ` ./ctrl-keys.sh ${v}ctrl_ `
 
-            if !editing
-                && let Some(i) = ws.open
+            if let Some(i) = ws.open
                 && ws.pages[i].error.is_none()
             {
                 let page = &mut ws.pages[i];
@@ -909,6 +909,9 @@ cat << EOF
             let ${v}press_Left = is_mouse_button_pressed(MouseButton::Left);
             let ${v}press_Right = is_mouse_button_pressed(MouseButton::Right);
             let ${v}press_Space = is_key_down(KeyCode::Space);
+            let ${v}press_Busy = ws
+                .open
+                .is_some_and(|i| ws.pages[i].rect_select.is_some() || ws.pages[i].draw_from.is_some());
             ` ./canvas-press.sh ${v}press_ `
 
             // the open page's update: its view, and what a click does to it

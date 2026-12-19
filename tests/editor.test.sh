@@ -434,7 +434,8 @@ fn tdd_31_a_new_text_opens_with_the_cursor_on_its_question_mark() {
     let mut nodes: Vec<Node> = vec![];
     let mut selection = Selection::default();
     let mut mode = 9u8;
-    let pos = vec2(0.0, 0.0);
+    // (0, 0 before act.svg@6669c7c, which put the text's left edge off the page)
+    let pos = vec2(10.0, 10.0);
     ` ./add-text.sh ${v}text_ `
     assert!(open_text);
     // the node gains an attribute before it is written (the old id="text10")
@@ -447,7 +448,7 @@ fn tdd_31_a_new_text_opens_with_the_cursor_on_its_question_mark() {
     ` ./editor-cursor.sh ${v}cur_ `
     let column = xml.find(">?").unwrap() + 2;
     assert_eq!(command, format!("emacsclient +1:{}", column));
-    assert!(column > r#"<text x="-7" y="3" fill="black" id="text1""#.len());
+    assert!(column > r#"<text x="3" y="13" fill="black" id="text1""#.len());
     assert_eq!(xml.chars().nth(column - 1), Some('?'));
 }
 

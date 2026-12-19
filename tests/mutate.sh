@@ -579,6 +579,9 @@ mutant bug "a nearly level arrow isn't straightened" src/add-arrow.sh \
 # TDDTEST41 FIX: a press outside the drawing adds nothing (the tree panel)
 mutant bug "a press over the tree panel draws" src/canvas-press.sh \
     's/let \${v}on_canvas = \${!mouse}\.x >= TREE_W \&\& /let ${v}on_canvas = /'
+# TDDTEST54 FIX, TDDTEST55 FIX
+mutant bug "a right-click interrupts a shape being drawn" src/canvas-press.sh \
+    's/ \&\& !\${!busy};/;/'
 mutant bug "arrowhead arms are 10 long" src/models.sh \
     's/^const ARROW_ARM: f32 = 14\.142136;/const ARROW_ARM: f32 = 10.0;/'
 mutant bug "the arrowhead's arms are swapped" src/add-arrow.sh \
@@ -623,6 +626,9 @@ mutant bug "a fork/join bar is 1 wide" src/add-line.sh \
 # TDDTEST14 FTR
 mutant bug "a new text isn't selected" src/add-text.sh \
     '/^    \${!selection} = Selection { ids: vec!\[\${!nodes}\.len() - 1\], group: None };$/d'
+# TDDTEST51 FIX
+mutant bug "a new text opens the node before it" src/add-text.sh \
+    's/ids: vec!\[\${!nodes}\.len() - 1\]/ids: vec![${!nodes}.len().saturating_sub(2)]/'
 mutant bug "text mode stays in text mode" src/add-text.sh \
     '/^    \${!mode} = 0;$/d'
 mutant bug "a new text doesn't open in the editor" src/add-text.sh \
@@ -873,6 +879,9 @@ mutant bug "Ctrl-C does nothing" src/ctrl-keys.sh \
     '/                KeyCode::C => \${!action} = Some(CtrlAction::Copy),/d'
 mutant bug "Ctrl-V does nothing" src/ctrl-keys.sh \
     '/                KeyCode::V => \${!action} = Some(CtrlAction::Paste),/d'
+# TDDTEST53 FIX
+mutant bug "the Ctrl chords work while the editor is open" src/ctrl-keys.sh \
+    's/    if \${!editing} {/    if false {/'
 mutant bug "a paste lands where it was copied" src/paste-at.sh \
     's/        Some(anchor) => \${!pos}\.round() - anchor + Vec2::ZERO,/        Some(anchor) => Vec2::ZERO * anchor,/'
 mutant bug "a paste lands its first shape at the mouse" src/paste-at.sh \
