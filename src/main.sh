@@ -156,6 +156,24 @@ export ${v}rect_Pos=world
 export ${v}rect_From=page.draw_from
 export ${v}rect_Nodes=page.doc.nodes
 export ${v}rect_Radius=rect_radius
+# the preview of a shape half drawn: the same snippets, on a page of its own
+export ${v}dline_Pos=mouse_world
+export ${v}dline_From=draft_from
+export ${v}dline_Nodes=doc.nodes
+export ${v}dline_Width=line_width
+export ${v}darrow_Pos=mouse_world
+export ${v}darrow_From=draft_from
+export ${v}darrow_Nodes=doc.nodes
+export ${v}darrow_Shaft=shaft
+export ${v}drect_Pos=mouse_world
+export ${v}drect_From=draft_from
+export ${v}drect_Nodes=doc.nodes
+export ${v}drect_Radius=rect_radius
+export ${v}ddraw_Doc=doc
+export ${v}ddraw_Index=index
+export ${v}ddraw_Canvas=page.canvas
+export ${v}ddraw_Font=font.as_ref\(\)
+export ${v}ddraw_Selection=draft_selection
 # a one-click node, or a new text that opens in the editor
 export ${v}node_Pos=world
 export ${v}node_Mode=ws.mode
@@ -1206,15 +1224,46 @@ cat << EOF
                     ` ./draw-page.sh ${v}page_ `
                     ` ./draw-doc.sh ${v}draw_ `
                 }
-                // line mode: the line so far, from its first click to the mouse
-                if [1, 2, 3, 4, 8].contains(&ws.mode) && let Some(from) = page.draw_from {
-                    let to = mouse_world;
-                    if ws.mode == 3 || ws.mode == 4 {
-                        let corner = from.min(to);
-                        let size = (from - to).abs();
-                        draw_rectangle_lines(corner.x, corner.y, size.x, size.y, 1.0, SEL_COLOR);
-                    } else {
-                        draw_line(from.x, from.y, to.x, to.y, 1.0, SEL_COLOR);
+                // a shape half drawn, as it would be placed: the snippets that
+                // add it run on a page of its own, up to the mouse, drawn in
+                // the selection's color. Rect mode draws a rect only once
+                // it's a drag (a click places a pin)
+                let drafts = page.error.is_none()
+                    && [1, 2, 3, 4, 8].contains(&ws.mode)
+                    && (ws.mode != 3 || page.rect_select.is_some_and(|press| press.drag));
+                let mut draft_from = page.draw_from.filter(|_| drafts);
+                if let Some(from) = draft_from {
+                    let mut doc = Doc::default();
+                    let line_width = if ws.mode == 8 { "3" } else { "1" };
+                    let rect_radius = if ws.mode == 4 { "10" } else { "0" };
+                    match ws.mode {
+                        1 | 8 => {
+                            ` ./add-line.sh ${v}dline_ `
+                        }
+                        2 => {
+                            ` ./add-arrow.sh ${v}darrow_ `
+
+                            if let Some((tail, tip)) = shaft
+                                && let Some(arrow) = doc.nodes.last_mut()
+                            {
+                                ` ./arrow-head.sh ${v}head_ `
+                            }
+                        }
+                        _ => {
+                            ` ./add-rect.sh ${v}drect_ `
+                        }
+                    }
+
+                    ` ./attr-nums.sh ${v}nums_ `
+                    ` ./mouse-rects.sh ${v}rects_ `
+                    ` ./spatial-index.sh ${v}index_ `
+
+                    // the snippet took the first point, so the shape is there:
+                    // selected, but not as the last one, whose color differs
+                    if draft_from.is_none() {
+                        let draft_selection = Selection { ids: vec![0, usize::MAX], group: None };
+
+                        ` ./draw-doc.sh ${v}ddraw_ `
                     }
                     draw_circle(from.x, from.y, 3.0 / page.canvas.zoom, SEL_COLOR);
                 }
