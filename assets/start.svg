@@ -1,0 +1,108 @@
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="960" height="590" viewBox="0 0 960 590" font-family="Liberation Serif, Times New Roman, serif">
+    <text x="40" y="62" font-size="36" fill="#1F2937">gram</text>
+    <text x="40" y="86" font-size="14" fill="#5B6675">diagrams you draw and keep as plain SVG files</text>
+    <text x="40" y="126" font-size="17" fill="#2F6FD0">Make a page</text>
+    <text x="40" y="147" font-size="13" fill="#5B6675">run gram new.svg in a terminal, draw,</text>
+    <text x="40" y="165" font-size="13" fill="#5B6675">then Ctrl-S to save the file</text>
+    <text x="350" y="126" font-size="17" fill="#2F6FD0">Draw on it</text>
+    <text x="350" y="147" font-size="13" fill="#5B6675">press 1 to 9 for lines and shapes,</text>
+    <text x="350" y="165" font-size="13" fill="#5B6675">0 to select, Enter to edit a text</text>
+    <text x="650" y="126" font-size="17" fill="#2F6FD0">Take a node from here</text>
+    <text x="650" y="147" font-size="13" fill="#5B6675">right-click it, Ctrl-C, then click your</text>
+    <text x="650" y="165" font-size="13" fill="#5B6675">page in the list and press Ctrl-V</text>
+    <line x1="40" y1="190" x2="920" y2="190" stroke="#DCE2EA" stroke-width="1"/>
+    <text x="40" y="222" font-size="17" fill="#1F2937">Placing an order</text>
+    <g font-family="Liberation Serif, Times New Roman, serif">
+        <polyline points="51.8 326 51.8 322.8 52.1 319.4 52.9 316.2 54.4 313.2 56.3 310.5 58.7 308.1 61.4 306.2 64.4 304.7 67.6 303.9 71 303.6 74.4 303.9 77.6 304.7 80.6 306.2 83.3 308.1 85.7 310.5 87.6 313.2 89.1 316.2 89.9 319.4 90.2 322.8 90.2 326 51.8 326" fill="#EAF2FE" stroke="#2F6FD0" stroke-width="1.5"/>
+        <circle cx="71" cy="291.6" r="10.4" fill="#FFFFFF" stroke="#2F6FD0" stroke-width="1.5"/>
+        <text x="39.9" y="345" font-size="16" fill="#1F2937">Customer</text>
+        <text x="43.5" y="361" font-size="12" fill="#5B6675">buys things</text>
+    </g>
+    <polyline points="112 310 164 310 156.6 304.9 164 310 156.6 315.1" fill="none" stroke="#1F2937" stroke-width="1.5"/>
+    <g font-family="Liberation Serif, Times New Roman, serif">
+        <rect x="170" y="265" width="130" height="90" rx="6" ry="6" fill="#FFFFFF" stroke="#52627A" stroke-width="1.5"/>
+        <rect x="171" y="266" width="128" height="17" rx="5" ry="5" fill="#F1F4F8" stroke="none" stroke-width="1.5"/>
+        <line x1="170" y1="284" x2="300" y2="284" stroke="#52627A" stroke-width="1.5"/>
+        <circle cx="181" cy="275" r="3" fill="#C4473A" stroke="none" stroke-width="1.5"/>
+        <circle cx="192" cy="275" r="3" fill="#B7791F" stroke="none" stroke-width="1.5"/>
+        <circle cx="203" cy="275" r="3" fill="#2B8A57" stroke="none" stroke-width="1.5"/>
+        <text x="201.4" y="325" font-size="16" fill="#1F2937">Shop page</text>
+    </g>
+    <polyline points="306 310 424 310 416.6 304.9 424 310 416.6 315.1" fill="none" stroke="#1F2937" stroke-width="1.5"/>
+    <g font-family="Liberation Serif, Times New Roman, serif">
+        <circle cx="365" cy="280" r="14" fill="#2F6FD0" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="361" y="285.5" font-size="16" fill="#FFFFFF">1</text>
+    </g>
+    <text x="328" y="332" font-size="12" fill="#5B6675">places an order</text>
+    <g font-family="Liberation Serif, Times New Roman, serif">
+        <rect x="205" y="400" width="60" height="100" rx="9" ry="9" fill="#F1F4F8" stroke="#52627A" stroke-width="1.5"/>
+        <rect x="210" y="411" width="50" height="75" rx="2" ry="2" fill="#FFFFFF" stroke="#52627A" stroke-width="1"/>
+        <rect x="228" y="491" width="14" height="3" rx="1.5" ry="1.5" fill="#52627A" stroke="none" stroke-width="1.5"/>
+        <text x="222.9" y="453" font-size="14" fill="#1F2937">App</text>
+    </g>
+    <polyline points="271 440 424 334 415 334 424 334 420.8 342.4" fill="none" stroke="#1F2937" stroke-width="1.5"/>
+    <g font-family="Liberation Serif, Times New Roman, serif">
+        <rect x="433" y="283" width="170" height="60" rx="6" ry="6" fill="#DCE2EA" stroke="none" stroke-width="1.5"/>
+        <rect x="430" y="280" width="170" height="60" rx="6" ry="6" fill="#EAF2FE" stroke="#2F6FD0" stroke-width="1.5"/>
+        <rect x="437" y="289" width="4" height="42" rx="2" ry="2" fill="#2F6FD0" stroke="none" stroke-width="1.5"/>
+        <polyline points="472.5 315.5 463 321 453.5 315.5 453.5 304.5 463 299 472.5 304.5 472.5 315.5" fill="#FFFFFF" stroke="#2F6FD0" stroke-width="1.5"/>
+        <circle cx="463" cy="310" r="4" fill="#2F6FD0" stroke="none" stroke-width="1.5"/>
+        <text x="483" y="308" font-size="16" fill="#1F2937">Orders Api</text>
+        <text x="483" y="326" font-size="12" fill="#5B6675">takes the order</text>
+    </g>
+    <polyline points="609 310 749 310 741.6 304.9 749 310 741.6 315.1" fill="none" stroke="#1F2937" stroke-width="1.5"/>
+    <g font-family="Liberation Serif, Times New Roman, serif">
+        <circle cx="679" cy="280" r="14" fill="#2F6FD0" stroke="#FFFFFF" stroke-width="2"/>
+        <text x="675" y="285.5" font-size="16" fill="#FFFFFF">2</text>
+    </g>
+    <text x="658" y="332" font-size="12" fill="#5B6675">saves it</text>
+    <g font-family="Liberation Serif, Times New Roman, serif">
+        <polyline points="755 277 755.5 275.6 757 274.2 759.6 272.8 763 271.5 767.4 270.3 772.6 269.2 778.5 268.3 785 267.5 792 266.8 799.5 266.4 807.2 266.1 815 266 822.8 266.1 830.5 266.4 838 266.8 845 267.5 851.5 268.3 857.4 269.2 862.6 270.3 867 271.5 870.4 272.8 873 274.2 874.5 275.6 875 277 875 343 874.5 344.4 873 345.8 870.4 347.2 867 348.5 862.6 349.7 857.4 350.8 851.5 351.7 845 352.5 838 353.2 830.5 353.6 822.8 353.9 815 354 807.2 353.9 799.5 353.6 792 353.2 785 352.5 778.5 351.7 772.6 350.8 767.4 349.7 763 348.5 759.6 347.2 757 345.8 755.5 344.4 755 343 755 277" fill="#E8F6EE" stroke="#2B8A57" stroke-width="1.5"/>
+        <polyline points="875 277 874.3 278.7 872.1 280.4 868.5 282 863.5 283.5 857.4 284.8 850.3 285.9 842.2 286.8 833.5 287.5 824.4 287.9 815 288 805.6 287.9 796.5 287.5 787.8 286.8 779.7 285.9 772.6 284.8 766.5 283.5 761.5 282 757.9 280.4 755.7 278.7 755 277 755.7 275.3 757.9 273.6 761.5 272 766.5 270.5 772.6 269.2 779.7 268.1 787.8 267.2 796.5 266.5 805.6 266.1 815 266 824.4 266.1 833.5 266.5 842.2 267.2 850.3 268.1 857.4 269.2 863.5 270.5 868.5 272 872.1 273.6 874.3 275.3 875 277" fill="#FFFFFF" stroke="#2B8A57" stroke-width="1.5"/>
+        <text x="780.1" y="321" font-size="16" fill="#1F2937">Orders DB</text>
+        <text x="787.5" y="338" font-size="12" fill="#5B6675">every order</text>
+    </g>
+    <line x1="515" y1="346" x2="515" y2="414" stroke="#B7791F" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <g font-family="Liberation Serif, Times New Roman, serif">
+        <polyline points="445 420 571 420 585 434 585 490 445 490 445 420" fill="#FEF4E0" stroke="#B7791F" stroke-width="1.5"/>
+        <polyline points="571 420 571 434 585 434 571 420" fill="#FFFFFF" stroke="#B7791F" stroke-width="1.5"/>
+        <text x="456" y="442" font-size="14" fill="#1F2937">Good to know</text>
+        <text x="456" y="460" font-size="12" fill="#5B6675">an order is saved</text>
+        <text x="456" y="476" font-size="12" fill="#5B6675">before it is paid</text>
+    </g>
+    <line x1="815" y1="361" x2="815" y2="409" stroke="#52627A" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <g font-family="Liberation Serif, Times New Roman, serif">
+        <rect x="710" y="415" width="210" height="134" rx="6" ry="6" fill="#FFFFFF" stroke="#2F6FD0" stroke-width="1.5"/>
+        <rect x="710" y="415" width="210" height="34" rx="6" ry="6" fill="#2F6FD0" stroke="#2F6FD0" stroke-width="1.5"/>
+        <rect x="710" y="439" width="210" height="10" rx="0" ry="0" fill="#2F6FD0" stroke="#2F6FD0" stroke-width="1.5"/>
+        <text x="722" y="437" font-size="16" fill="#FFFFFF">orders</text>
+        <g>
+            <line x1="711" y1="449" x2="919" y2="449" stroke="#DCE2EA" stroke-width="1"/>
+            <text x="756" y="466" font-size="14" fill="#1F2937">id</text>
+            <text x="850" y="466" font-size="12" fill="#5B6675">number</text>
+            <g>
+                <rect x="720" y="453.5" width="27" height="15" rx="4" ry="4" fill="#FEF4E0" stroke="#B7791F" stroke-width="1"/>
+                <text x="726.5" y="465" font-size="11" fill="#B7791F">PK</text>
+            </g>
+        </g>
+        <g>
+            <line x1="711" y1="473" x2="919" y2="473" stroke="#DCE2EA" stroke-width="1"/>
+            <text x="756" y="490" font-size="14" fill="#1F2937">customer_id</text>
+            <text x="850" y="490" font-size="12" fill="#5B6675">number</text>
+            <g>
+                <rect x="720" y="477.5" width="27" height="15" rx="4" ry="4" fill="#F1F4F8" stroke="#52627A" stroke-width="1"/>
+                <text x="726.5" y="489" font-size="11" fill="#52627A">FK</text>
+            </g>
+        </g>
+        <g>
+            <line x1="711" y1="497" x2="919" y2="497" stroke="#DCE2EA" stroke-width="1"/>
+            <text x="756" y="514" font-size="14" fill="#1F2937">total</text>
+            <text x="850" y="514" font-size="12" fill="#5B6675">number</text>
+        </g>
+        <g>
+            <line x1="711" y1="521" x2="919" y2="521" stroke="#DCE2EA" stroke-width="1"/>
+            <text x="756" y="538" font-size="14" fill="#1F2937">placed</text>
+            <text x="850" y="538" font-size="12" fill="#5B6675">date</text>
+        </g>
+    </g>
+</svg>

@@ -1,0 +1,6 @@
+start.svg, gram's start page, is dedicated to the public domain under CC0 1.0
+Universal: https://creativecommons.org/publicdomain/zero/1.0/
+
+Copy its shapes into any diagram, change them and share them, commercially
+too, without asking and without credit. This covers start.svg only; the rest
+of gram is under the license in LICENSE.

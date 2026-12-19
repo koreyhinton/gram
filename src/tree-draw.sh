@@ -14,7 +14,7 @@
 # folder reads "+ name" when folded and "- name" when open. A file reads
 # its name, with "*" after it when its page has unsaved changes, in
 # ERROR_TEXT when its page couldn't be opened. The selected file's row is
-# highlighted and ends in an "edit" button (TREE_BUTTON_W wide). A name too
+# highlighted and ends in an "edit" button (TREE_BUTTON_W wide), except the start page's, which has no file. A name too
 # long for its row is cut short with "…".
 
 v=$1
@@ -48,6 +48,7 @@ cat << EOF
             if is_selected {
                 draw_rectangle(0.0, top, TREE_W, TREE_ROW_H, TREE_SELECTED);
             }
+            let has_button = is_selected && entry.path.as_path() != std::path::Path::new(START_PATH);
             let mut label = if entry.is_dir && folded {
                 format!("+ {}", entry.name)
             } else if entry.is_dir {
@@ -65,7 +66,7 @@ cat << EOF
 
             // cut a long name short to fit the panel
             let x = TREE_PAD + entry.depth as f32 * TREE_INDENT;
-            let button_w = if is_selected { TREE_BUTTON_W } else { 0.0 };
+            let button_w = if has_button { TREE_BUTTON_W } else { 0.0 };
             let room = TREE_W - x - TREE_PAD - button_w;
             let mut cut = false;
             while !label.is_empty()
@@ -91,7 +92,7 @@ cat << EOF
             );
 
             // the open page's edit button
-            if is_selected {
+            if has_button {
                 let left = TREE_W - TREE_BUTTON_W;
                 draw_rectangle(left + 2.0, top + 3.0, TREE_BUTTON_W - 6.0, TREE_ROW_H - 6.0, TREE_BG);
                 draw_rectangle_lines(left + 2.0, top + 3.0, TREE_BUTTON_W - 6.0, TREE_ROW_H - 6.0, 1.0, TREE_BORDER);

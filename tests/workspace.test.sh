@@ -8,12 +8,18 @@
 #
 # The interface these tests fix:
 #   workspace-args.sh  binds Arg, Root, Open and Error. A folder is the
-#       root; an .svg file opens its folder with the file to open first;
-#       anything else is an error.
-#   tree-scan.sh  binds Root and Entries. Every .svg file under the root and
+#       root; an .svg file opens its folder with the file to open first, and
+#       so does one that doesn't exist yet in a folder that does; anything
+#       else is an error.
+#   page-read.sh  binds Path, NewPage, StartSvg, Text, Error and Unsaved. The
+#       page's SVG: the start page's, the file's, or a blank page's when the
+#       file is missing and is the page gram was asked to make.
+#   tree-scan.sh  binds Root, NewPage, Limit, Cut and Entries. Every .svg file under the root and
 #       the folders holding them, folders before files, by name ignoring
 #       case, each folder's contents right after it. Hidden entries, folders
-#       with no .svg inside and symlinked folders are left out.
+#       with no .svg inside and symlinked folders are left out. NewPage is
+#       listed with no file yet; past Limit folders, the nearest first, the
+#       scan stops and Cut says so.
 #   tree-click.sh  binds Entries, Collapsed, Scroll, Selected, Clicked and
 #       EditFile. Over the panel, the wheel scrolls (clamped to the rows) and
 #       a left click folds or unfolds a folder, reports a file, or, on the
@@ -39,7 +45,21 @@ export ${v}args_Root=root
 export ${v}args_Open=open
 export ${v}args_Error=error
 export ${v}scan_Root=root.as_path\(\)
+export ${v}scan_NewPage=None::\<\&Path\>
+export ${v}scan_Limit=usize::MAX
+export ${v}scan_Cut=cut
 export ${v}scan_Entries=entries
+export ${v}scannew_Root=root.as_path\(\)
+export ${v}scannew_NewPage=new_page
+export ${v}scannew_Limit=limit
+export ${v}scannew_Cut=cut
+export ${v}scannew_Entries=entries
+export ${v}read_Path=path
+export ${v}read_NewPage=new_page
+export ${v}read_StartSvg=\"the\ start\ page\"
+export ${v}read_Text=svg_text
+export ${v}read_Error=read_error
+export ${v}read_Unsaved=unsaved
 export ${v}click_Entries=entries
 export ${v}click_Collapsed=collapsed
 export ${v}click_Scroll=scroll
@@ -286,13 +306,73 @@ fn other_files_and_missing_paths_are_errors() {
     assert_eq!(error, Some("not a folder or an .svg file".to_string()));
     assert_eq!(open, None);
 
-    let missing = dir.join("missing.svg");
-    let arg = missing.to_str().unwrap();
+    // a missing file that isn't an .svg, and an .svg in a missing folder
+    for missing in ["missing.txt", "missing", "nowhere/new.svg"] {
+        let missing = dir.join(missing);
+        let arg = missing.to_str().unwrap();
+
+        ` ./workspace-args.sh ${v}args_ `
+
+        assert!(error.is_some(), "{}", arg);
+        assert_eq!(open, None);
+    }
+}
+
+#[test]
+fn an_svg_file_that_does_not_exist_yet_opens_its_folder() {
+    let dir = folder_with("args-new", &["sub/a.svg"]);
+    let file = dir.join("sub/new.svg");
+    let arg = file.to_str().unwrap();
 
     ` ./workspace-args.sh ${v}args_ `
 
-    assert!(error.is_some());
-    assert_eq!(open, None);
+    assert_eq!(error, None);
+    assert_eq!(root, dir.join("sub"));
+    assert_eq!(open, Some(file));
+
+    // a name alone is in the current folder
+    let arg = "gram-test-no-such-page.svg";
+
+    ` ./workspace-args.sh ${v}args_ `
+
+    assert_eq!(error, None);
+    assert_eq!(root, std::env::current_dir().unwrap().canonicalize().unwrap());
+    assert_eq!(open, Some(root.join(arg)));
+}
+
+// ---- the text of a page being opened ----
+
+// (the page's text, why it can't be read, has it no file yet)
+fn read(path: &Path, new_page: Option<&Path>) -> (String, Option<String>, bool) {
+    ` ./page-read.sh ${v}read_ `
+    (svg_text, read_error, unsaved)
+}
+
+#[test]
+fn the_start_page_is_read_from_gram_itself() {
+    assert_eq!(read(Path::new(START_PATH), None), ("the start page".to_string(), None, false));
+}
+
+#[test]
+fn a_new_page_is_blank_until_its_file_exists() {
+    let dir = folder_with("read-new", &["a.svg"]);
+    let file = dir.join("new.svg");
+
+    let (svg_text, read_error, unsaved) = read(&file, Some(&file));
+    assert_eq!((read_error, unsaved), (None, true));
+    ` ./svg-load.sh ${v}load_ `
+    assert_eq!(file_error, None);
+    assert!(doc.nodes.is_empty());
+    assert!(doc != Doc::default(), "a blank page must not look saved");
+
+    // any other missing file is an error
+    let (_, read_error, unsaved) = read(&dir.join("gone.svg"), Some(&file));
+    assert!(read_error.is_some());
+    assert!(!unsaved);
+
+    // once there's a file, that's the page
+    std::fs::write(&file, ONE_RECT).unwrap();
+    assert_eq!(read(&file, Some(&file)), (ONE_RECT.to_string(), None, false));
 }
 
 // ---- the scan ----
@@ -360,6 +440,47 @@ fn a_symlinked_folder_is_not_followed() {
     ` ./tree-scan.sh ${v}scan_ `
 
     assert_eq!(rows(&entries), vec![row("a.svg", 0, false)]);
+}
+
+#[test]
+fn a_new_page_is_listed_in_its_place_before_it_has_a_file() {
+    let root = folder_with("scan-new", &["a.svg", "c.svg", "sub/d.svg"]);
+    let limit = usize::MAX;
+    let page = root.join("b.svg");
+    let new_page: Option<&Path> = Some(&page);
+    let want = vec![
+        row("sub", 0, true),
+        row("d.svg", 1, false),
+        row("a.svg", 0, false),
+        row("b.svg", 0, false),
+        row("c.svg", 0, false),
+    ];
+
+    ` ./tree-scan.sh ${v}scannew_ `
+    assert_eq!(rows(&entries), want);
+
+    // once, if its file has turned up
+    std::fs::write(&page, ONE_RECT).unwrap();
+    ` ./tree-scan.sh ${v}scannew_ `
+    assert_eq!(rows(&entries), want);
+}
+
+#[test]
+fn a_scan_past_its_limit_keeps_the_nearest_folders_and_says_so() {
+    let root = folder_with("scan-limit", &["a/deep/x.svg", "b/y.svg", "z.svg"]);
+    let new_page: Option<&Path> = None;
+
+    // the root, a and b, but not a/deep
+    let limit = 3;
+    ` ./tree-scan.sh ${v}scannew_ `
+    assert_eq!(rows(&entries), vec![row("b", 0, true), row("y.svg", 1, false), row("z.svg", 0, false)]);
+    assert!(cut);
+
+    // exactly enough isn't cut
+    let limit = 4;
+    ` ./tree-scan.sh ${v}scannew_ `
+    assert_eq!(entries.len(), 6);
+    assert!(!cut);
 }
 
 // ---- clicks and scrolling ----
@@ -485,6 +606,26 @@ fn the_open_pages_edit_button_reports_an_edit_not_an_open() {
     ` ./tree-click.sh ${v}clicksel_ `
     assert!(!edit_file);
     assert_eq!(clicked, Some(PathBuf::from("/t/b.svg")));
+}
+
+#[test]
+fn the_start_page_has_no_edit_button() {
+    let mut entries = tree(&[("a.svg", 0, false)]);
+    entries.insert(0, TreeEntry { path: PathBuf::from(START_PATH), name: START_PATH.to_string(), depth: 0, is_dir: false });
+    let mut collapsed: Vec<PathBuf> = vec![];
+    let mut scroll = 0.0f32;
+    let selected: Option<&Path> = Some(Path::new(START_PATH));
+    let pages: Vec<Page> = vec![];
+
+    // where the button would be
+    set_input(Input { mouse: (TREE_W - 10.0, row_at(0).1), pressed: true, ..Default::default() });
+    ` ./tree-click.sh ${v}clicksel_ `
+    assert!(!edit_file);
+    assert_eq!(clicked, Some(PathBuf::from(START_PATH)));
+
+    ` ./tree-draw.sh ${v}tree_ `
+    let shown: Vec<String> = texts(&drawn()).into_iter().map(|(text, _, _)| text).collect();
+    assert_eq!(shown, vec![START_PATH, "a.svg"]);
 }
 
 // ---- drawing the tree ----

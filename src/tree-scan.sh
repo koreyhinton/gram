@@ -4,6 +4,10 @@
 # that hold them.
 #
 #   input:   Root     &std::path::Path, the folder to scan
+#   input:   NewPage  Option<&std::path::Path>, a page under the root with no
+#                     file yet, listed as if it had one
+#   input:   Limit    usize, the most folders to look in, the nearest first
+#   output:  Cut      bool (declared here), true when there were more
 #   output:  Entries  Vec<TreeEntry> (declared here), in tree order
 #
 # Tree order lists a folder's subfolders before its files, each sorted by
@@ -15,14 +19,17 @@
 
 v=$1
 # maps
-. ${NSMAP}/bind ${v} Root Entries
+. ${NSMAP}/bind ${v} Root NewPage Limit Cut Entries
 
 cat << EOF
 
-    // every .svg file under the root, from a walk with an explicit stack
+    // every .svg file under the root, folder by folder, the nearest first
     let mut ${v}files: Vec<std::path::PathBuf> = vec![];
     let mut ${v}to_read: Vec<std::path::PathBuf> = vec![${!root}.to_path_buf()];
-    while let Some(dir) = ${v}to_read.pop() {
+    let mut ${v}looked = 0usize;
+    while ${v}looked < ${v}to_read.len().min(${!limit}) {
+        let dir = ${v}to_read[${v}looked].clone();
+        ${v}looked += 1;
         let items: Vec<std::fs::DirEntry> = match std::fs::read_dir(&dir) {
             Ok(read) => read.flatten().collect(),
             Err(_) => vec![],
@@ -44,6 +51,13 @@ cat << EOF
                 ${v}files.push(path);
             }
         }
+    }
+
+    let ${!cut} = ${v}looked < ${v}to_read.len();
+    if let Some(page) = ${!new_page}
+        && !${v}files.iter().any(|file| file == page)
+    {
+        ${v}files.push(page.to_path_buf());
     }
 
     // each file, and each folder above it, with its sort key: per path

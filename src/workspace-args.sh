@@ -11,7 +11,8 @@
 #                   opened
 #
 # A folder opens with nothing selected. An .svg file opens its folder with
-# that file selected. Paths are made absolute, so the tree's paths and the
+# that file selected, and so does an .svg file that doesn't exist yet, in a
+# folder that does: a new page (page-read.sh). Paths are made absolute, so the tree's paths and the
 # file's path compare equal.
 
 v=$1
@@ -38,7 +39,20 @@ cat << EOF
                 ${!error} = Some("not a folder or an .svg file".to_string());
             }
         }
-        Err(err) => ${!error} = Some(err.to_string()),
+        Err(err) => {
+            let path = std::path::Path::new(${!arg});
+            let is_svg = path.extension().is_some_and(|ext| ext.to_string_lossy().eq_ignore_ascii_case("svg"));
+            // "new.svg" alone is in the current folder
+            let parent = path.parent().filter(|dir| !dir.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+            let folder = std::fs::canonicalize(parent).ok().filter(|dir| dir.is_dir());
+            match (folder, path.file_name()) {
+                (Some(dir), Some(name)) if is_svg && err.kind() == std::io::ErrorKind::NotFound => {
+                    ${!open} = Some(dir.join(name));
+                    ${!root} = dir;
+                }
+                _ => ${!error} = Some(err.to_string()),
+            }
+        }
     }
 
 EOF
