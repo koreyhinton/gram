@@ -170,7 +170,7 @@ tests_for() {
         src/select-group.sh | src/transform-note.sh) echo groups ;;
         src/key-presses.sh) echo keys ;;
         src/banner.sh | src/draw-hud.sh | src/draw-page.sh | src/draw-rect-select.sh | \
-            src/mode-notice.sh) echo page_hud ;;
+            src/mode-notice.sh | src/page-sheet.sh | src/page-outside.sh) echo page_hud ;;
         src/copy-ready.sh | src/doc-xml.sh | src/page-save.sh) echo save ;;
         src/selection-doc.sh | src/paste-at.sh | src/paste.sh | src/delete-selection.sh) echo clipboard ;;
         src/editor-cursor.sh | src/editor-waits.sh) echo editor ;;
@@ -196,7 +196,7 @@ tests_for() {
 }
 
 # ---- not implemented: each snippet the tests inline ----
-for snippet in svg-load spatial-index canvas-update canvas-fit draw-grid draw-page \
+for snippet in svg-load spatial-index canvas-update canvas-fit draw-grid draw-page page-sheet page-outside \
     draw-doc draw-hud workspace-args tree-scan tree-click tree-draw page-error \
     editor-pick editor-open editor-poll file-watch mouse-rects hit-test select node-xml \
     node-apply map banner mode-notice hud-hints key-presses select-group transform-note \
@@ -241,6 +241,10 @@ mutant bug "the index skips the first node" src/spatial-index.sh \
 # ---- the canvas ----
 mutant bug "zoom isn't anchored at the cursor" src/canvas-update.sh \
     '/\.offset = \${v}world_before - /d'
+mutant bug "the wheel steps from the zoom, so 100% is out of reach after a fit" src/canvas-update.sh \
+    's/(\${v}level + 1e-3)\.floor() + 1\.0/${v}level + 1.0/'
+mutant bug "a zoom on a level rounds onto itself" src/canvas-update.sh \
+    's/(\${v}level - 1e-3)\.ceil()/${v}level.ceil()/'
 mutant bug "zoom isn't clamped" src/canvas-update.sh \
     's/\.clamp(ZOOM_MIN, ZOOM_MAX);/;/'
 mutant bug "a pan ignores the zoom" src/canvas-update.sh \
@@ -252,7 +256,7 @@ mutant bug "a new drag jumps from the last mouse position" src/canvas-update.sh 
 mutant bug "fit ignores the tree panel" src/canvas-fit.sh \
     's/vec2(\${!left} + (screen_width() - \${!left}) \* 0\.5,/vec2(screen_width() * 0.5,/'
 mutant bug "fit doesn't center the page" src/canvas-fit.sh \
-    's/\.offset = vec2(PAGE_W, PAGE_H) \* 0\.5/.offset = Vec2::ZERO * 0.5/'
+    's/\.offset = \${v}sheet\.center()/.offset = ${v}sheet.point()/'
 
 # ---- the grid ----
 mutant bug "the grid draws past the view" src/draw-grid.sh \
@@ -303,6 +307,28 @@ mutant bug "tiny text draws glyphs" src/draw-doc.sh \
     's/if screen_px < TEXT_LOD_PX {/if false {/'
 mutant bug "the page border scales with zoom" src/draw-page.sh \
     's/2\.0 \/ \${!canvas}\.zoom/2.0/'
+mutant bug "the page is always the 750x750 frame" src/draw-page.sh \
+    's/let \${v}sheet: Rect = \${!sheet};/let ${v}sheet = Rect::new(0.0, 0.0, PAGE_W, PAGE_H);/'
+mutant bug "fit frames the 750x750 frame, not the file's sheet" src/canvas-fit.sh \
+    's/let \${v}sheet: Rect = \${!sheet};/let ${v}sheet = Rect::new(0.0, 0.0, PAGE_W, PAGE_H);/'
+mutant bug "the sheet ignores the viewBox" src/page-sheet.sh \
+    's/let \${v}view_box: Option<Rect> = \${v}attr("viewBox")/let ${v}view_box: Option<Rect> = None::<String>/'
+mutant bug "the sheet ignores width and height" src/page-sheet.sh \
+    's/\${v}length("width")\.unwrap_or(PAGE_W)/PAGE_W/'
+mutant bug "a viewBox with no size is the sheet" src/page-sheet.sh \
+    's/ \&\& nums\[2\] > 0\.0 \&\& nums\[3\] > 0\.0//'
+mutant bug "a width that isn't above 0 is the sheet's" src/page-sheet.sh \
+    's/\.filter(|n| n\.is_finite() \&\& \*n > 0\.0)/.map(|n| n.abs())/'
+mutant bug "shapes outside the page aren't counted" src/page-outside.sh \
+    's/\.count();/.count() * 0;/'
+mutant bug "a stroke's padding past the edge counts as outside" src/page-outside.sh \
+    's/OUTSIDE_SLACK/0.0/g'
+mutant bug "a <g> counts as a shape outside the page" src/page-outside.sh \
+    '/\.filter(|node| SHAPE_TAGS\.contains/d'
+mutant bug "only the top and left edges are checked" src/page-outside.sh \
+    '/|| node\.bounds\.right() > /,/|| node\.bounds\.bottom() > /d'
+mutant bug "the HUD never warns about shapes outside the page" src/draw-hud.sh \
+    's/if \${!outside} > 0 {/if false {/'
 mutant bug "the HUD's mouse point ignores the zoom" src/draw-hud.sh \
     's/Vec2::from(mouse_position()) \/ \${!canvas}\.zoom/Vec2::from(mouse_position())/'
 

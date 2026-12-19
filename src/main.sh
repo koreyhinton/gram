@@ -223,6 +223,9 @@ export ${v}note_Note=note
 
 export ${v}fit_Canvas=page.canvas
 export ${v}fit_Left=TREE_W
+export ${v}fit_Sheet=sheet
+export ${v}sheet_Attrs=page.doc.root_attrs
+export ${v}sheet_Sheet=sheet
 export ${v}pan_Canvas=page.canvas
 # the point on the page under the mouse: in the update, then for the draw
 export ${v}world_Canvas=page.canvas
@@ -234,6 +237,7 @@ export ${v}pworld_Mouse=Vec2::from\(mouse_position\(\)\)
 export ${v}pworld_World=paste_pos
 export ${v}grid_Canvas=page.canvas
 export ${v}page_Canvas=page.canvas
+export ${v}page_Sheet=sheet
 export ${v}draw_Doc=page.doc
 export ${v}draw_Index=page.index
 export ${v}draw_Canvas=page.canvas
@@ -242,6 +246,10 @@ export ${v}draw_Selection=page.selection
 export ${v}hud_Canvas=page.canvas
 export ${v}hud_Title=title
 export ${v}hud_Hints=hints
+export ${v}hud_Outside=outside
+export ${v}outside_Nodes=page.doc.nodes
+export ${v}outside_Sheet=sheet
+export ${v}outside_Outside=outside
 export ${v}hints_Doc=page.doc
 export ${v}hints_Selection=page.selection
 export ${v}hints_Mode=ws.mode
@@ -910,6 +918,10 @@ cat << EOF
             if let Some(i) = ws.open {
                 let page = &mut ws.pages[i];
 
+                // the page sheet, from the file's root (its viewBox, width
+                // and height), as other SVG viewers show it
+                ` ./page-sheet.sh ${v}sheet_ `
+
                 // fit once the window has its real size, and on F or Home
                 let sized = screen_width() > 0.0 && screen_height() > 0.0;
                 if sized && !page.fitted || is_key_pressed(KeyCode::F) || is_key_pressed(KeyCode::Home) {
@@ -1080,6 +1092,8 @@ cat << EOF
 
                 // the point on the page under the mouse, for the previews
                 ` ./mouse-world.sh ${v}world_ `
+                // the page sheet, drawn and checked for shapes outside it
+                ` ./page-sheet.sh ${v}sheet_ `
 
                 // world space: the camera shows the canvas's view, y down like svg
                 let view_w = screen_width() / page.canvas.zoom;
@@ -1135,6 +1149,7 @@ cat << EOF
 
                 let can_undo = !page.history.undo.is_empty();
                 ` ./hud-hints.sh ${v}hints_ `
+                ` ./page-outside.sh ${v}outside_ `
                 ` ./draw-hud.sh ${v}hud_ `
             } else {
                 set_default_camera();

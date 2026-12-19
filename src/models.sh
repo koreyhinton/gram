@@ -7,9 +7,14 @@
 
 cat << 'EOF'
 
-// the document is a 750x750 page (the old web app's svg frame) at world (0, 0)
+// a page whose root gives no size is 750x750 (the old web app's svg frame)
+// at world (0, 0); otherwise the sheet is the root's viewBox, width and
+// height (page-sheet.sh)
 const PAGE_W: f32 = 750.0;
 const PAGE_H: f32 = 750.0;
+// how far a shape's click box may pass the sheet's edge before the HUD says
+// it's outside the page (page-outside.sh): boxes are padded past the shape
+const OUTSIDE_SLACK: f32 = 4.0;
 
 // svg text with no font-size: 16px, in the browser's default serif font
 // (Times New Roman), which the diagrams' boxes were sized for. The bundled
