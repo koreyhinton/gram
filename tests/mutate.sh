@@ -897,6 +897,12 @@ mutant bug "the cursor lands just before the ?" src/editor-cursor.sh \
     's/let column = before\.rsplit(.\\n.)\.next()\.unwrap_or("")\.chars()\.count() + 1;/let column = before.rsplit(\x27\\n\x27).next().unwrap_or("").chars().count();/'
 mutant bug "the cursor counts a ? in an attribute" src/editor-cursor.sh \
     's/let \${v}text_at = \${!xml}\.find(.>.)\.map(|at| at + 1)\.unwrap_or(\${!xml}\.len());/let ${v}text_at = 0usize;/'
+mutant bug "an edit opens with the cursor at the file's start, not the text's" src/editor-cursor.sh \
+    's/(\${v}text_at < \${!xml}\.len())\.then_some(\${v}text_at)/None/'
+mutant bug "an edit opens with the cursor on the text's ?" src/editor-cursor.sh \
+    's/let \${v}mark = if \${!new_text} {/let ${v}mark = if true {/'
+mutant bug "a node with no text gets a cursor past its end" src/editor-cursor.sh \
+    's/(\${v}text_at < \${!xml}\.len())\.then_some/(${v}text_at <= ${!xml}.len()).then_some/'
 mutant bug "the cursor's line is always the first" src/editor-cursor.sh \
     's/let line = before\.matches(.\\n.)\.count() + 1;/let line = 1;/'
 mutant bug "every editor gets +line:col" src/editor-cursor.sh \

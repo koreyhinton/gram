@@ -208,6 +208,7 @@ export ${v}paste_Selection=page.selection
 # a new text opens with the cursor on its "?"
 export ${v}cur_Editor=editor
 export ${v}cur_Xml=xml
+export ${v}cur_NewText=open_new_text
 export ${v}cur_Command=editor_at
 # a drag in a two-click mode draws the whole shape
 export ${v}drel_Press=press
@@ -833,14 +834,10 @@ cat << EOF
 
                 ` ./editor-pick.sh ${v}pick_ `
 
-                // a new text opens with the cursor on its "?"
-                let editor = if open_new_text {
-                    ` ./editor-cursor.sh ${v}cur_ `
-
-                    editor_at
-                } else {
-                    editor
-                };
+                // the cursor in the node's text: a new text's "?", else the
+                // text's start
+                ` ./editor-cursor.sh ${v}cur_ `
+                let editor = editor_at;
 
                 ` ./editor-waits.sh ${v}waits_ `
                 ` ./editor-open.sh ${v}open_ `
