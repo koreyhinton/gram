@@ -1009,6 +1009,16 @@ mutant bug "Ctrl-X does nothing" src/ctrl-keys.sh \
     '/                KeyCode::X => \${!action} = Some(CtrlAction::Cut),/d'
 mutant bug "a delete leaves the other nodes' parents where they were" src/delete-selection.sh \
     's/            let parent = node\.parent\.and_then(|parent| \${v}moved_to\[parent\]);/            let parent = node.parent;/'
+mutant bug "a delete leaves the groups it empties" src/delete-selection.sh \
+    's/emptied || \${!selection}/${!selection}/'
+mutant bug "a delete leaves the group around one it empties" src/delete-selection.sh \
+    's/|= !\${v}goes\[id\];/|= !${!selection}.ids.contains(\&id);/'
+mutant bug "a delete takes a group with shapes left" src/delete-selection.sh \
+    's/ \&\& !\${v}has_nodes\[id\];/;/'
+mutant bug "a delete takes a group that was empty before" src/delete-selection.sh \
+    's/ \&\& \${v}had_nodes\[id\]//'
+mutant bug "a delete takes an emptied element that isn't a <g>" src/delete-selection.sh \
+    's/node\.tag == "g" \&\& //'
 mutant bug "a delete keeps the selection" src/delete-selection.sh \
     '/^    \${!selection} = Selection::default();$/d'
 mutant bug "Backspace needs Ctrl" src/ctrl-keys.sh \

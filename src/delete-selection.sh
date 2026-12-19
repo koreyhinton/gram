@@ -7,8 +7,10 @@
 #   input/output:  Doc        Doc, the page
 #   input/output:  Selection  Selection, empty after
 #
-# Only the selected nodes go: a <g> they leave empty stays, and every other
-# node keeps its parent (its index moves down past the deleted ones).
+# A <g> they leave empty goes with them, and so does the one around it if
+# that empties it too. One with anything left in it stays, as does one that
+# was empty already. Every other node keeps its parent (its index moves down
+# past the deleted ones).
 
 v=$1
 # maps
@@ -16,11 +18,23 @@ v=$1
 
 cat << EOF
 
+    // what goes: the selected nodes and the groups they empty. Backwards, so
+    // a group is reached after everything inside it.
+    let mut ${v}goes = vec![false; ${!doc}.nodes.len()];
+    let mut ${v}had_nodes = ${v}goes.clone();
+    let mut ${v}has_nodes = ${v}goes.clone();
+    for (id, node) in ${!doc}.nodes.iter().enumerate().rev() {
+        let emptied = node.tag == "g" && ${v}had_nodes[id] && !${v}has_nodes[id];
+        ${v}goes[id] = emptied || ${!selection}.ids.contains(&id);
+        if let Some(parent) = node.parent {
+            ${v}had_nodes[parent] = true;
+            ${v}has_nodes[parent] |= !${v}goes[id];
+        }
+    }
     // each kept node's new index, then the kept nodes with their parents moved
     let mut ${v}moved_to: Vec<Option<usize>> = vec![];
     let mut ${v}kept = 0usize;
-    for id in 0..${!doc}.nodes.len() {
-        let goes = ${!selection}.ids.contains(&id);
+    for goes in ${v}goes {
         ${v}moved_to.push(if goes { None } else { Some(${v}kept) });
         ${v}kept += if goes { 0 } else { 1 };
     }

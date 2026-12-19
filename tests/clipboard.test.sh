@@ -18,8 +18,8 @@
 #       node as new (no source), its nesting kept, and selects the shapes in
 #       order.
 #   delete-selection.sh  binds Doc and Selection. Removes the selected nodes;
-#       a <g> left empty stays, every other node keeps its parent. The
-#       selection is empty after.
+#       a <g> that leaves empty goes too, every other node keeps its parent.
+#       The selection is empty after.
 #   ctrl-keys.sh         Ctrl-C copies, Ctrl-X cuts, Ctrl-V pastes, and
 #       Backspace or Delete (Ctrl or not) deletes.
 
@@ -437,21 +437,52 @@ fn backspace_or_delete_deletes_ctrl_or_not() {
 }
 
 #[test]
-fn a_delete_keeps_groups_and_every_other_nodes_parent() {
+fn a_delete_keeps_every_other_nodes_parent() {
     // 0 rect, 1 g, 2 line (in 1), 3 g (in 1), 4 text (in 3), 5 circle
     let svg_text = r#"<svg><rect x="0" y="0" width="5" height="5"/><g id="a"><line x1="1" y1="1" x2="2" y2="2"/><g id="b"><text x="3" y="3">t</text></g></g><circle cx="5" cy="5" r="1"/></svg>"#;
     ` ./svg-load.sh ${v}load_ `
-    // the rect, the line and the text: group b is left empty
-    let mut selection = Selection { ids: vec![0, 2, 4], group: None };
+    let mut selection = Selection { ids: vec![0, 2], group: None };
     ` ./delete-selection.sh ${v}del_ `
 
     let tags: Vec<&str> = doc.nodes.iter().map(|node| node.tag.as_str()).collect();
-    assert_eq!(tags, vec!["g", "g", "circle"]);
+    assert_eq!(tags, vec!["g", "g", "text", "circle"]);
     let parents: Vec<Option<usize>> = doc.nodes.iter().map(|node| node.parent).collect();
-    assert_eq!(parents, vec![None, Some(0), None]);
+    assert_eq!(parents, vec![None, Some(0), Some(1), None]);
     assert_eq!(selection, Selection::default());
     ` ./doc-xml.sh ${v}xml_ `
-    assert_eq!(xml, r#"<svg><g id="a"><g id="b"></g></g><circle cx="5" cy="5" r="1"/></svg>"#);
+    assert_eq!(xml, r#"<svg><g id="a"><g id="b"><text x="3" y="3">t</text></g></g><circle cx="5" cy="5" r="1"/></svg>"#);
+}
+
+#[test]
+fn a_delete_takes_the_groups_it_empties() {
+    // 0 g, 1 rect, 2 g (in 0), 3 text, 4 g, 5 rect, 6 text, 7 g, 8 a, 9 rect
+    let svg_text = r#"<svg>
+    <g id="outer">
+        <rect x="0" y="0" width="5" height="5"/>
+        <g id="inner">
+            <text x="3" y="3">t</text>
+        </g>
+    </g>
+    <g id="part">
+        <rect x="10" y="0" width="5" height="5"/>
+        <text x="13" y="3">kept</text>
+    </g>
+    <g id="empty before"/>
+    <a href="x"><rect x="20" y="0" width="5" height="5"/></a>
+</svg>"#;
+    ` ./svg-load.sh ${v}load_ `
+    let mut selection = Selection { ids: vec![1, 3, 5, 9], group: None };
+    ` ./delete-selection.sh ${v}del_ `
+    ` ./doc-xml.sh ${v}xml_ `
+
+    // outer and inner are gone; the rest lose only their selected shapes
+    assert_eq!(xml, r#"<svg>
+    <g id="part">
+        <text x="13" y="3">kept</text>
+    </g>
+    <g id="empty before"/>
+    <a href="x"></a>
+</svg>"#);
 }
 
 #[test]
