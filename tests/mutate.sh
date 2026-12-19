@@ -744,6 +744,12 @@ mutant bug "groups are flattened" src/doc-xml.sh \
     's/(node\.is_none() || Some(top) != node\.and_then(|node| node\.parent))/true/'
 mutant bug "a drawn node gets no line of its own" src/doc-xml.sh \
     's/^            \${!xml}\.push_str(\&lead);$/            if node.src.is_some() { ${!xml}.push_str(\&lead); }/'
+mutant bug "a new group closes before what it holds" src/doc-xml.sh \
+    's/node\.tag != "text" \&\& \${!doc}\.nodes\.get(i + 1).*$/node.tag != "text"/' "clipboard"
+mutant bug "what a new group holds isn't indented" src/doc-xml.sh \
+    's/format!("{}    ", \${v}leads\[parent\])/${v}leads[parent].clone()/' "clipboard"
+mutant bug "a new group ends on its last shape's line" src/doc-xml.sh \
+    '/                None if closing\.tag != "text" => /d' "clipboard"
 mutant bug "an empty <svg/> isn't opened up for new nodes" src/doc-xml.sh \
     's/    let \${v}reopened = .*;/    let ${v}reopened = false;/'
 mutant bug "the end of the file is dropped" src/doc-xml.sh \
@@ -901,10 +907,18 @@ mutant bug "a pasted group loses what it held" src/paste.sh \
     's/Node { parent: node\.parent\.map(|parent| parent + \${v}base), src: None,/Node { parent: None, src: None,/'
 mutant bug "a pasted node keeps its clipboard source" src/paste.sh \
     's/Node { parent: node\.parent\.map(|parent| parent + \${v}base), src: None,/Node { parent: node.parent.map(|parent| parent + ${v}base),/'
-mutant bug "a copy keeps the node's group" src/selection-doc.sh \
-    's/\.map(|node| Node { parent: None, src: None, \.\.node\.clone() })/.map(|node| Node { src: None, ..node.clone() })/'
+mutant bug "a copy of part of a group takes it all" src/selection-doc.sh \
+    '/            \${v}whole\[at\] = false;/d'
+mutant bug "a copied group loses its <g>" src/selection-doc.sh \
+    's/map(|node| node\.tag == "g")/map(|_| false)/'
+mutant bug "a nested group is copied out of the one around it" src/selection-doc.sh \
+    's/unit = if \${v}whole\[at\] { at } else { unit };/unit = if ${v}whole[at] \&\& unit == id { at } else { unit };/'
+mutant bug "a copy isn't in selection order" src/selection-doc.sh \
+    '/    \${v}units\.sort_unstable();/d'
+mutant bug "a copied group's shapes lose their place in it" src/selection-doc.sh \
+    's/up - unit + base/base/'
 mutant bug "a copy keeps the page's source" src/selection-doc.sh \
-    's/\.map(|node| Node { parent: None, src: None, \.\.node\.clone() })/.map(|node| Node { parent: None, ..node.clone() })/'
+    's/Node { parent: None, src: None, \.\.\${!doc}/Node { parent: None, ..${!doc}/'
 # TDDTEST30 FTR: cut deletes (and the missing delete-selection above)
 mutant bug "Ctrl-X does nothing" src/ctrl-keys.sh \
     '/                KeyCode::X => \${!action} = Some(CtrlAction::Cut),/d'

@@ -9,8 +9,9 @@
 # The interface these tests fix:
 #   selection-doc.sh     binds Doc, Selection and Clip. The page's root
 #       attributes and the selected nodes, in selection order (the node being
-#       edited last), at the top level and with no source, as a Doc of their
-#       own; doc-xml.sh writes it as a whole svg.
+#       edited last), with no source, as a Doc of their own; doc-xml.sh writes
+#       it as a whole svg. A <g> whose shapes are all selected is copied
+#       whole, in document order; other shapes go at the top level.
 #   paste-at.sh          binds Pasted, Nums, Pos and Delta. The move that
 #       takes the last shape's anchor to Pos, rounded.
 #   paste.sh             binds Pasted, Doc and Selection. Appends every pasted
@@ -216,14 +217,87 @@ fn a_copy_is_a_whole_svg_of_the_selection_the_edited_node_last() {
 }
 
 #[test]
-fn a_copy_from_inside_a_group_comes_out_at_the_top() {
-    let svg_text = r#"<svg><g stroke="red"><rect x="1" y="2" width="3" height="4"/></g></svg>"#;
+fn a_copy_of_part_of_a_group_comes_out_at_the_top() {
+    let svg_text = r#"<svg><g stroke="red"><rect x="1" y="2" width="3" height="4"/><circle cx="9" cy="9" r="1"/></g></svg>"#;
     ` ./svg-load.sh ${v}load_ `
-    let selection = Selection { ids: vec![1], group: Some(0) };
+    let selection = Selection { ids: vec![1], group: None };
     ` ./selection-doc.sh ${v}sdoc_ `
     assert_eq!(clip.nodes.len(), 1);
+    assert_eq!(clip.nodes[0].tag, "rect");
     assert_eq!(clip.nodes[0].parent, None);
     assert_eq!(clip.nodes[0].src, None);
+}
+
+// a shape, a group with a group inside, and a shape after it
+const GROUPED: &str = r#"<svg>
+    <circle cx="5" cy="5" r="1"/>
+    <g id="card" stroke="red">
+        <rect x="10" y="10" width="50" height="20"/>
+        <g id="badge"><line x1="12" y1="12" x2="18" y2="12"/></g>
+        <text x="20" y="25">name</text>
+    </g>
+    <circle cx="90" cy="5" r="2"/>
+</svg>"#;
+
+#[test]
+fn a_copy_of_a_whole_group_keeps_it_in_document_order() {
+    let svg_text = GROUPED;
+    ` ./svg-load.sh ${v}load_ `
+    // a right-click on the rect: the group's shapes, the rect last. The rect
+    // must stay under the others.
+    let selection = Selection { ids: vec![4, 5, 2], group: Some(1) };
+    ` ./selection-doc.sh ${v}sdoc_ `
+    ` ./doc-xml.sh ${v}cxml_ `
+    assert_eq!(
+        clip_xml,
+        r#"<svg>
+<g id="card" stroke="red">
+    <rect x="10" y="10" width="50" height="20"/>
+    <g id="badge">
+        <line x1="12" y1="12" x2="18" y2="12"/>
+    </g>
+    <text x="20" y="25">name</text>
+</g>
+</svg>
+"#
+    );
+}
+
+#[test]
+fn a_copy_of_groups_and_shapes_ends_with_the_one_being_edited() {
+    let svg_text = GROUPED;
+    ` ./svg-load.sh ${v}load_ `
+    // the circles and the whole group, its rect being edited
+    let selection = Selection { ids: vec![4, 0, 5, 6, 2], group: None };
+    ` ./selection-doc.sh ${v}sdoc_ `
+    let tags: Vec<&str> = clip.nodes.iter().map(|node| node.tag.as_str()).collect();
+    assert_eq!(tags, vec!["circle", "circle", "g", "rect", "g", "line", "text"]);
+    let parents: Vec<Option<usize>> = clip.nodes.iter().map(|node| node.parent).collect();
+    assert_eq!(parents, vec![None, None, None, Some(2), Some(2), Some(4), Some(2)]);
+}
+
+#[test]
+fn a_pasted_group_saves_with_its_shapes_inside() {
+    let svg_text = GROUPED;
+    ` ./svg-load.sh ${v}load_ `
+    let mut selection = Selection { ids: vec![2, 4, 5], group: Some(1) };
+    ` ./selection-doc.sh ${v}sdoc_ `
+    ` ./doc-xml.sh ${v}cxml_ `
+    ` ./svg-load.sh ${v}cload_ `
+    assert_eq!(paste_error, None);
+    ` ./paste.sh ${v}paste_ `
+    ` ./doc-xml.sh ${v}xml_ `
+    // the copy after everything else, laid out like the page
+    let copy = r#"
+    <g id="card" stroke="red">
+        <rect x="10" y="10" width="50" height="20"/>
+        <g id="badge">
+            <line x1="12" y1="12" x2="18" y2="12"/>
+        </g>
+        <text x="20" y="25">name</text>
+    </g>
+</svg>"#;
+    assert_eq!(xml, GROUPED.replace("\n</svg>", copy));
 }
 
 #[test]

@@ -62,7 +62,7 @@ With no editor set, gram uses `gedit --wait`: save and close the tab to apply an
 | **Ctrl-A** | select every shape on the page |
 | **Ctrl-S** | save the page over its file (`*` in the tree means unsaved); untouched parts of the file stay byte for byte |
 | **Ctrl-Shift-C** | copy the whole page's SVG to the clipboard |
-| **Ctrl-C** | copy the selection to the clipboard, as an SVG of its own |
+| **Ctrl-C** | copy the selection to the clipboard, as an SVG of its own; a `<g>` group with all its shapes selected stays a group |
 | **Ctrl-X** | cut the selection: copy it, then take it off the page |
 | **Ctrl-V** | paste the clipboard's SVG, the green node's copy at the mouse and the rest around it, selected |
 | **Backspace** or **Delete** | take the selection off the page, leaving the clipboard as it was |

@@ -654,7 +654,7 @@ cat << EOF
                         ` ./selection-doc.sh ${v}sdoc_ `
                         ` ./doc-xml.sh ${v}cxml_ `
 
-                        let count = clip_doc.nodes.len();
+                        let count = page.selection.ids.len();
                         copy_pending = Some((clip_xml, format!("{} node{}", count, if count == 1 { "" } else { "s" })));
                         if ctrl_action == Some(CtrlAction::Cut) {
                             ` ./history-push.sh ${v}push_ `
