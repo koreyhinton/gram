@@ -8,12 +8,12 @@
 #   input:   Undo       bool, whether the page has a change to undo
 #   input:   Dirty      bool, whether the page has unsaved changes
 #   input:   Editing    bool, whether an edit is open in the editor
-#   input:   Corner     bool, whether a drag from here resizes a rect
+#   input:   Corner     bool, whether a drag from here resizes a shape
 #                       (resize-start.sh)
 #   output:  Hints      String (declared here)
 #
-# Over a rect's corner: that a drag resizes it. With nothing selected: how to
-# pan, zoom, fit, select, move a shape, resize a rect or select with a drag, select a group and paste.
+# Over a shape's corner or end: that a drag resizes it. With nothing selected: how to
+# pan, zoom, fit, select, move or resize a shape or select with a drag, select a group and paste.
 # With a selection: that Enter edits the node being edited (the last one
 # selected, named by its tag), that the arrow keys (20 with Shift) and a drag
 # move the selection, that Ctrl-C and Ctrl-X copy and cut it and Backspace
@@ -41,7 +41,7 @@ cat << EOF
         .map(|node| node.tag.as_str());
     let ${!hints} = match (${v}editing_tag, ${!selection}.group) {
         _ if ${!editing} => "finish the edit in your editor, or Esc twice: drop it".to_string(),
-        _ if ${!corner} => "drag: resize the rect by this corner".to_string(),
+        _ if ${!corner} => "drag: resize the shape from here".to_string(),
         _ if ${!mode} == 3 => {
             "click: place a pin, drag: draw a rect, 0: select mode, wheel: zoom, middle-drag or space+drag: pan, F: fit"
                 .to_string()
@@ -73,7 +73,7 @@ cat << EOF
             tag
         ),
         (None, _) => {
-            "click: select, drag: move a shape, resize a rect by its corner or select what's inside, right-click: its group, Ctrl-V: paste, wheel: zoom, middle-drag or space+drag: pan, F: fit"
+            "click: select, drag: move a shape, resize it by a corner or an end, or select what's inside, right-click: its group, Ctrl-V: paste, wheel: zoom, middle-drag or space+drag: pan, F: fit"
                 .to_string()
         }
     };

@@ -51,7 +51,8 @@ With no editor set, gram uses `gedit --wait`: save and close the tab to apply an
 | **edit** button (the open file's row) | open the page's own file in the editor; gram reloads it on each save, or keeps the drawing and says why if the file isn't valid |
 | click a node | select it, or deselect it if it's selected; the last one selected (green) is the one Enter edits |
 | drag on the canvas | select every shape inside the rect; with nodes selected already, deselect them |
-| drag a rect's corner | resize the rect; the opposite corner stays. With several shapes selected, the drag moves them instead |
+| drag a rect's corner, or a line's or an arrow's end | resize it; the opposite corner or the other end stays. With several shapes selected, the drag moves them instead |
+| drag a circle's edge, diagonally from its center | resize it (its top, bottom and sides still move it) |
 | click empty space | deselect all |
 | right-click a node | select every shape in its `<g>` group; right-click again for the group around that one. Enter then edits the clicked node and moves the rest of the group with it |
 | **Enter** | edit the green node in the editor; the change carries over to the other selected nodes |

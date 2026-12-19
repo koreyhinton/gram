@@ -105,7 +105,7 @@ export ${v}mstart_Moving=grab_moves
 export ${v}shows_Mode=ws.mode
 export ${v}shows_Grab=page.grab
 export ${v}shows_Resize=page.resizing
-# a drag on a rect's corner resizes it (CT/50)
+# a drag on a shape's corner or end resizes it (CT/50)
 export ${v}rstart_Doc=page.doc
 export ${v}rstart_Pos=world
 export ${v}rstart_Zoom=page.canvas.zoom
@@ -120,6 +120,7 @@ export ${v}resize_Doc=page.doc
 export ${v}resize_Selection=page.selection
 export ${v}resize_Nums=nums
 export ${v}resize_Resized=resized
+export ${v}resize_Shaft=shaft
 export ${v}shows_Shows=shows_rect
 export ${v}mdelta_From=press.from
 export ${v}mdelta_Pos=mouse_world
@@ -146,6 +147,11 @@ export ${v}line_Width=line_width
 export ${v}arrow_Pos=world
 export ${v}arrow_From=page.draw_from
 export ${v}arrow_Nodes=page.doc.nodes
+export ${v}arrow_Shaft=shaft
+# every arrowhead: a new arrow's, or a resized one's
+export ${v}head_Tail=tail
+export ${v}head_Tip=tip
+export ${v}head_Node=arrow
 export ${v}rect_Pos=world
 export ${v}rect_From=page.draw_from
 export ${v}rect_Nodes=page.doc.nodes
@@ -1012,7 +1018,7 @@ cat << EOF
 
                     ` ./resize-start.sh ${v}rstart_ `
 
-                    // a rect's corner resizes it instead
+                    // a corner or an end resizes the shape instead
                     page.resizing = corner;
                     page.grab = (grab_moves && corner.is_none()).then_some(grab);
                 }
@@ -1055,13 +1061,19 @@ cat << EOF
                         page.dirty = page.doc != page.saved;
                     }
                 }
-                // a drag on a rect's corner resizes the rect
+                // a drag on a corner or an end resizes the shape
                 if let Some(press) = page.rect_select
                     && press.drag
                     && let Some(resizing) = page.resizing.as_mut()
                 {
                     ` ./attr-nums.sh ${v}pnums_ `
                     ` ./resize.sh ${v}resize_ `
+
+                    if let Some((tail, tip)) = shaft {
+                        let arrow = &mut page.doc.nodes[resizing.id];
+
+                        ` ./arrow-head.sh ${v}head_ `
+                    }
 
                     if resized {
                         ` ./attr-nums.sh ${v}pnums_ `
@@ -1123,6 +1135,12 @@ cat << EOF
                         }
                         2 => {
                             ` ./add-arrow.sh ${v}arrow_ `
+
+                            if let Some((tail, tip)) = shaft
+                                && let Some(arrow) = page.doc.nodes.last_mut()
+                            {
+                                ` ./arrow-head.sh ${v}head_ `
+                            }
                         }
                         3 if let Some(pin_press) = pin_at => {
                             ` ./add-pin.sh ${v}pin_ `
@@ -1211,7 +1229,7 @@ cat << EOF
                     ` ./draw-rect-select.sh ${v}rsdraw_ `
                 }
 
-                // the corner being dragged, or the one a drag would resize by:
+                // the corner or end being dragged, or the one a drag would:
                 // the mouse cursor and the hints say so
                 let mut corner_now = page.resizing;
                 if ws.mode == 0
@@ -1229,6 +1247,10 @@ cat << EOF
                 }
                 let over_corner = corner_now.is_some();
                 cursor = match corner_now {
+                    // a line's or an arrow's end goes any way
+                    Some(corner) if ["line", "polyline"].contains(&page.doc.nodes[corner.id].tag.as_str()) => {
+                        miniquad::CursorIcon::Crosshair
+                    }
                     Some(corner) if corner.left == corner.top => miniquad::CursorIcon::NWSEResize,
                     Some(_) => miniquad::CursorIcon::NESWResize,
                     None => miniquad::CursorIcon::Default,

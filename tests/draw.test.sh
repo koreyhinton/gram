@@ -14,7 +14,9 @@
 #       (ends rounded to whole numbers, as the browser's clicks were) and
 #       clears From. The caller marks the page dirty and rebuilds the
 #       click boxes when Nodes grew.
-#   add-arrow.sh  binds Nodes, Pos and From, as add-line.sh. The second click
+#   arrow-head.sh  binds Tail, Tip and Node: the points of an arrow, its shaft
+#       and its head.
+#   add-arrow.sh  binds Nodes, Pos, From and Shaft, as add-line.sh. The second click
 #       appends <polyline points="x1 y1 x2 y2 a1x a1y x2 y2 a2x a2y"
 #       stroke="black" fill="transparent" stroke-width="1"/>. An end within 11
 #       of the first click on an axis takes the first click's value there
@@ -69,6 +71,10 @@ export ${v}line_From=from
 export ${v}line_Width=width
 export ${v}rect_Radius=radius
 export ${v}arrow_Nodes=doc.nodes
+export ${v}arrow_Shaft=shaft
+export ${v}head_Tail=tail
+export ${v}head_Tip=tip
+export ${v}head_Node=arrow
 export ${v}arrow_Pos=pos
 export ${v}arrow_From=from
 export ${v}rect_Nodes=doc.nodes
@@ -200,6 +206,12 @@ DRAG
         let pos = drag_end.expect("a drag ends the shape where it's let go");
 DRAG
     "$1" "$2"
+    # a new arrow gets its head, as in main.sh
+    if [[ $1 == ./add-arrow.sh ]]; then
+        echo "        if let Some((tail, tip)) = shaft && let Some(arrow) = doc.nodes.last_mut() {"
+        ./arrow-head.sh ${v}head_
+        echo "        }"
+    fi
     echo "    }"
 }
 
@@ -403,6 +415,11 @@ fn an_arrow_close_to_level_comes_out_level() {
     for click in [(10.0, 50.0), (100.0, 60.0)] {
         let pos = vec2(click.0, click.1);
         ` ./add-arrow.sh ${v}arrow_ `
+        if let Some((tail, tip)) = shaft
+            && let Some(arrow) = doc.nodes.last_mut()
+        {
+            ` ./arrow-head.sh ${v}head_ `
+        }
     }
     let id = 0;
     ` ./node-xml.sh ${v}xml_ `
@@ -419,6 +436,11 @@ fn a_diagonal_arrow_gets_the_same_head() {
     for click in [(0.0, 0.0), (100.0, 50.0)] {
         let pos = vec2(click.0, click.1);
         ` ./add-arrow.sh ${v}arrow_ `
+        if let Some((tail, tip)) = shaft
+            && let Some(arrow) = doc.nodes.last_mut()
+        {
+            ` ./arrow-head.sh ${v}head_ `
+        }
     }
     let id = 0;
     ` ./node-xml.sh ${v}xml_ `
@@ -433,6 +455,11 @@ fn a_diagonal_arrow_gets_the_same_head() {
     for click in [(100.0, 100.0), (40.0, 20.0)] {
         let pos = vec2(click.0, click.1);
         ` ./add-arrow.sh ${v}arrow_ `
+        if let Some((tail, tip)) = shaft
+            && let Some(arrow) = doc.nodes.last_mut()
+        {
+            ` ./arrow-head.sh ${v}head_ `
+        }
     }
     let id = 1;
     ` ./node-xml.sh ${v}xml_ `
