@@ -469,7 +469,7 @@ fn the_hints_say_how_to_draw_in_arrow_and_rect_mode() {
     assert!(hints.starts_with("click twice or drag: draw an arrow"), "{}", hints);
     let mode = 3u8;
     ` ./hud-hints.sh ${v}hints_ `
-    assert!(hints.starts_with("click twice or drag: draw a rect"), "{}", hints);
+    assert!(hints.starts_with("click: place a pin, drag: draw a rect"), "{}", hints);
 }
 
 #[test]

@@ -67,7 +67,7 @@ With no editor set, gram uses `gedit --wait`: save and close the tab to apply an
 | **Ctrl-X** | cut the selection: copy it, then take it off the page |
 | **Ctrl-V** | paste the clipboard's SVG, the green node's copy at the mouse and the rest around it, selected |
 | **Backspace** or **Delete** | take the selection off the page, leaving the clipboard as it was |
-| **0**–**9** | pick the mode: 0 selects. Two clicks, or a drag, draw: 1 a line, 2 an arrow, 3 a rect, 4 a rounded rect, 8 a fork/join bar. One click places: 5 a decision node, 6 an initial node, 7 a final node, 9 a text (it opens in your editor with the cursor on the `?`, in editors that take one) |
+| **0**–**9** | pick the mode: 0 selects. Two clicks, or a drag, draw: 1 a line, 2 an arrow, 4 a rounded rect, 8 a fork/join bar. 3: a drag draws a rect, and a click places a small square pin. One click places: 5 a decision node, 6 an initial node, 7 a final node, 9 a text (it opens in your editor with the cursor on the `?`, in editors that take one) |
 | wheel | zoom about the cursor (over the tree: scroll it) |
 | middle-drag, or Space + drag | pan |
 | **F** or **Home** | fit the page to the window |

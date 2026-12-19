@@ -162,7 +162,7 @@ tests_for() {
     case "$1" in
         src/canvas-fit.sh | src/canvas-update.sh) echo canvas ;;
         docs/examples/pins.svg | docs/examples/collab.svg | docs/examples/decision.svg | src/add-arrow.sh | src/add-line.sh | src/add-node.sh | \
-            src/add-rect.sh | src/add-text.sh | src/models.sh) echo draw ;;
+            src/add-pin.sh | src/add-rect.sh | src/add-text.sh | src/models.sh) echo draw ;;
         src/draw-doc.sh) echo draw_doc ;;
         src/edit-escape.sh | src/editor-open.sh | src/editor-pick.sh | src/editor-poll.sh | \
             src/file-watch.sh | src/node-edit-check.sh) echo editor ;;
@@ -204,7 +204,7 @@ for snippet in svg-load spatial-index canvas-update canvas-fit draw-grid draw-pa
     node-edit-check add-node add-text arrow-delta nudge doc-xml page-save copy-ready attr-nums \
     rect-select-move rect-select draw-rect-select selection-doc paste-at paste delete-selection \
     editor-cursor draw-release editor-waits mouse-world canvas-press move-start move-delta \
-    rect-select-shows page-reload resize-start resize; do
+    rect-select-shows page-reload resize-start resize add-pin; do
     mutant missing "${snippet}.sh not written" "src/${snippet}.sh" '/^cat << EOF$/,/^EOF$/d'
 done
 
@@ -849,6 +849,14 @@ mutant bug "a press that will move shows the rect select first" src/rect-select-
     's/ \&\& \${!grab}\.is_none()//'
 mutant bug "a press that will resize shows the rect select first" src/rect-select-shows.sh \
     's/ \&\& \${!resize}\.is_none();/;/'
+
+# ---- pins (CT/58, step 35a) ----
+mutant bug "a pin hangs from the click" src/add-pin.sh \
+    's| - Vec2::splat(PIN_SIZE / 2\.0))|)|'
+mutant bug "a pin leaves a rect's first corner waiting" src/add-pin.sh \
+    '/    \${!from} = None;/d'
+mutant bug "the hints don't say a click places a pin" src/hud-hints.sh \
+    's/click: place a pin, //' "page_hud"
 
 # ---- resizing a rect by its corner (TDDTEST56 FTR) ----
 mutant bug "the hints don't say a corner resizes" src/hud-hints.sh \

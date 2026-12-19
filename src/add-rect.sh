@@ -2,7 +2,8 @@
 
 # add-rect: rect mode (key 3), and rounded rect mode (key 4). A click sets
 # one corner; the next click sets the opposite one (the old issueClick in
-# numMode 3, devbox@8faf51d, and numMode 4, devbox@01c476e).
+# numMode 3, devbox@8faf51d, and numMode 4, devbox@01c476e). In rect mode only
+# a drag gets that far: a click there places a pin (add-pin.sh).
 #
 #   input:         Pos    Vec2, the click in world units
 #   input/output:  From   Option<Vec2> (declared by the caller), the first

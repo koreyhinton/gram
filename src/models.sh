@@ -126,6 +126,9 @@ const DECISION_HALF: f32 = 7.0;
 const INITIAL_R: f32 = 10.0;
 const FINAL_DOT_R: f32 = 6.0;
 const FINAL_RING_R: f32 = 10.0;
+// a pin's width and height: a click in rect mode (add-pin.sh), the size in
+// docs/examples/pins.svg
+const PIN_SIZE: f32 = 15.0;
 // a new text's "?" sits this far from the click, so it lands under the cursor
 const TEXT_OFFSET: Vec2 = vec2(-7.0, 3.0);
 

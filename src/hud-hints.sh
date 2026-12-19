@@ -19,9 +19,9 @@
 # move the selection, that Ctrl-C and Ctrl-X copy and cut it and Backspace
 # deletes it, that a second click deselects a node, and that Esc or a click on empty space deselects
 # all. With a group selected: that Enter moves the group and a right-click
-# goes to the group above. In a two-click mode (1 line, 2 arrow, 3 rect, 4
-# rounded rect, 8 fork/join bar): that two clicks or a drag draw one;
-# in a one-click mode (5 decision, 6 initial, 7 final node, 9 text): that a
+# goes to the group above. In rect mode (3): that a click places a pin
+# and a drag draws a rect. In a two-click mode (1 line, 2 arrow, 4 rounded
+# rect, 8 fork/join bar): that two clicks or a drag draw one; in a one-click mode (5 decision, 6 initial, 7 final node, 9 text): that a
 # click places one; either way, how to get back to select mode. With
 # something to undo, they end with ", Ctrl-Z: undo", and with unsaved
 # changes, ", Ctrl-S: save". While an edit is open in
@@ -42,12 +42,15 @@ cat << EOF
     let ${!hints} = match (${v}editing_tag, ${!selection}.group) {
         _ if ${!editing} => "finish the edit in your editor, or Esc twice: drop it".to_string(),
         _ if ${!corner} => "drag: resize the rect by this corner".to_string(),
-        _ if [1, 2, 3, 4, 8].contains(&${!mode}) => format!(
+        _ if ${!mode} == 3 => {
+            "click: place a pin, drag: draw a rect, 0: select mode, wheel: zoom, middle-drag or space+drag: pan, F: fit"
+                .to_string()
+        }
+        _ if [1, 2, 4, 8].contains(&${!mode}) => format!(
             "click twice or drag: draw {}, Esc: drop the first click, 0: select mode, wheel: zoom, middle-drag or space+drag: pan, F: fit",
             match ${!mode} {
                 1 => "a line",
                 2 => "an arrow",
-                3 => "a rect",
                 4 => "a rounded rect",
                 _ => "a fork/join bar",
             }

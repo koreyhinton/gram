@@ -240,6 +240,10 @@ export ${v}drel_Press=press
 export ${v}drel_From=page.draw_from
 export ${v}drel_Pos=mouse_world
 export ${v}drel_End=draw_end
+# a click in rect mode places a pin (CT/58)
+export ${v}pin_Press=pin_press
+export ${v}pin_From=page.draw_from
+export ${v}pin_Nodes=page.doc.nodes
 export ${v}ctrl_Presses=presses
 export ${v}ctrl_Ctrl=ctrl
 export ${v}ctrl_Shift=shift
@@ -979,7 +983,7 @@ cat << EOF
                 // a press starts a click or a rect select; in a drawing mode
                 // it starts or ends a shape (1 line, 2 arrow,
                 // 3 rect, 4 rounded rect, 8 fork/join bar: two clicks, or a
-                // drag) or places one (5 decision, 6 initial, 7 final node,
+                // drag; in rect mode a click is a pin) or places one (5 decision, 6 initial, 7 final node,
                 // 9 text)
                 let two_clicks = [1, 2, 3, 4, 8].contains(&ws.mode);
                 let one_click = [5, 6, 7, 9].contains(&ws.mode);
@@ -987,6 +991,8 @@ cat << EOF
                 // where a shape is drawn to this frame: a click, or the end of
                 // a drag that started one
                 let mut draw_at: Option<Vec2> = None;
+                // a click in rect mode, let go: a pin there
+                let mut pin_at: Option<RectSelect> = None;
                 if canvas_click && page.error.is_none() && (two_clicks || one_click) {
                     draw_at = Some(mouse_world);
                     // a shape's first press may become a drag that draws it whole
@@ -1076,6 +1082,11 @@ cat << EOF
                         ` ./draw-release.sh ${v}drel_ `
 
                         draw_at = draw_end;
+                        // rect mode has no second click
+                        if ws.mode == 3 && !press.drag && page.draw_from.is_some() {
+                            draw_at = Some(press.from);
+                            pin_at = Some(press);
+                        }
                     } else if page.moving.is_some() || (press.drag && page.resizing.is_some()) {
                         // a move or a resize ends where it's let go, the
                         // selection kept
@@ -1112,6 +1123,9 @@ cat << EOF
                         }
                         2 => {
                             ` ./add-arrow.sh ${v}arrow_ `
+                        }
+                        3 if let Some(pin_press) = pin_at => {
+                            ` ./add-pin.sh ${v}pin_ `
                         }
                         3 | 4 => {
                             ` ./add-rect.sh ${v}rect_ `
