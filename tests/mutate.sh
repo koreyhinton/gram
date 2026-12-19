@@ -528,7 +528,7 @@ mutant bug "a drawn line goes inside the first node" src/add-line.sh \
 mutant bug "line mode says Coming Soon" src/mode-notice.sh \
     '/            1 => "1 => Line Mode"\.to_string(),/d'
 mutant bug "line mode's hints say how to select" src/hud-hints.sh \
-    's/        _ if \[1, 2, 3, 4, 8\]\.contains(\&\${!mode}) => format!(/        _ if false => format!(/'
+    's/        _ if \[1, 2, 4, 8\]\.contains(\&\${!mode}) => format!(/        _ if false => format!(/'
 
 # ---- undo, redo and select all (step 5a) ----
 mutant bug "a new change keeps redo" src/history-push.sh \
@@ -598,8 +598,8 @@ mutant bug "the arrowhead's arms are swapped" src/add-arrow.sh \
     's/in \[-45\.0f32, 45\.0\]/in [45.0f32, -45.0]/'
 mutant bug "arrow and rect modes say Coming Soon" src/mode-notice.sh \
     '/            [23] => "[23] => [A-Za-z]* Mode"\.to_string(),/d'
-mutant bug "arrow and rect modes' hints say how to draw a line" src/hud-hints.sh \
-    's/        _ if \[1, 2, 3, 4, 8\]\.contains(\&\${!mode}) => format!(/        _ if [1].contains(\&${!mode}) => format!(/'
+mutant bug "arrow mode's hints say how to select" src/hud-hints.sh \
+    's/        _ if \[1, 2, 4, 8\]\.contains(\&\${!mode}) => format!(/        _ if [1].contains(\&${!mode}) => format!(/'
 # Esc twice drops an open edit
 mutant bug "the first Esc drops the edit" src/edit-escape.sh \
     's/    if \${v}confirms {/    if true {/'
@@ -650,7 +650,7 @@ mutant bug "modes 4 to 9 say Coming Soon" src/mode-notice.sh \
 mutant bug "the one-click modes' hints say how to select" src/hud-hints.sh \
     's/        _ if \[5, 6, 7, 9\]\.contains(\&\${!mode}) => format!(/        _ if false => format!(/'
 mutant bug "rounded rect and fork/join modes' hints say how to select" src/hud-hints.sh \
-    's/        _ if \[1, 2, 3, 4, 8\]\.contains(\&\${!mode}) => format!(/        _ if [1, 2, 3].contains(\&${!mode}) => format!(/'
+    's/        _ if \[1, 2, 4, 8\]\.contains(\&\${!mode}) => format!(/        _ if [1, 2].contains(\&${!mode}) => format!(/'
 
 # ---- circle <-> line, a rect moved twice (devbox@805fd51 and @8a8a291, steps 8 and 9) ----
 # TDDTEST15 FIX: the old circle -> line added to the ends as point lists (NaN)
