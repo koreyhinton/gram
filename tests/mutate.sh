@@ -219,6 +219,14 @@ mutant bug "a file that stops early loads without an error" src/svg-load.sh \
     's/let Some(unclosed) = \${v}open\.last()/let Some(unclosed) = ${v}open.last().filter(|_| false)/' "svg_load"
 mutant bug "a save that doesn't parse blanks the page" src/page-reload.sh \
     's/if \${!error}\.is_some() \&\& \${!page}\.error\.is_none() {/if false {/'
+# TDDTEST70 FTR is the mutant above; TDDTEST71 FTR, and the changes of 68 and 69
+mutant bug "a good save is refused" src/page-reload.sh \
+    's/if \${!error}\.is_some() \&\& \${!page}\.error\.is_none() {/if ${!page}.error.is_none() \&\& !${!page}.doc.nodes.is_empty() {/'
+mutant bug "a save doesn't change the page" src/page-reload.sh \
+    '/^        \${!page}\.doc = \${!doc};$/d'
+# TDDTEST72 FTR
+mutant bug "a self-closed element is skipped" src/svg-load.sh \
+    '/\${v}element = Some((start\.into_owned(), false));/d' "svg_load"
 mutant bug "a kept drawing passes for the file's" src/page-reload.sh \
     '/\.saved = Doc::default();/d'
 mutant bug "a reload can't be undone" src/page-reload.sh \
