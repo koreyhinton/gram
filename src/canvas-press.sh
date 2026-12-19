@@ -9,23 +9,27 @@
 #   input:   Right       bool, the right button went down this frame
 #   input:   Space       bool, Space is held (a pan)
 #   input:   Editing     bool, the editor is open
+#   input:   Busy        bool, a left press is still down, or a shape waits for
+#                        its second click
 #   output:  Click       bool, a left press that selects or draws
 #   output:  RightClick  bool, a right press that selects a group
 #
 # The canvas is infinite, so the page sheet's edge isn't a bound: a press off
 # the sheet still draws. The bound is the tree panel (TREE_W wide), which
 # takes its own presses. A press with Space held pans, and while the editor
-# is open the canvas is locked.
+# is open the canvas is locked. A right press never interrupts a drag or a
+# shape being drawn (CT/44, act.svg@1266eb6): it would change the selection
+# under it, so it does nothing until they're done.
 
 v=$1
 # maps
-. ${NSMAP}/bind ${v} Mouse Left Right Space Editing Click RightClick
+. ${NSMAP}/bind ${v} Mouse Left Right Space Editing Busy Click RightClick
 
 cat << EOF
 
     // a press counts on the canvas, not over the tree panel
     let ${v}on_canvas = ${!mouse}.x >= TREE_W && !${!editing};
     let ${!click} = ${!left} && ${v}on_canvas && !${!space};
-    let ${!right_click} = ${!right} && ${v}on_canvas;
+    let ${!right_click} = ${!right} && ${v}on_canvas && !${!busy};
 
 EOF

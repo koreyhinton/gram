@@ -208,6 +208,7 @@ export ${v}paste_Selection=page.selection
 # a new text opens with the cursor on its "?"
 export ${v}cur_Editor=editor
 export ${v}cur_Xml=xml
+export ${v}cur_NewText=open_new_text
 export ${v}cur_Command=editor_at
 # a drag in a two-click mode draws the whole shape
 export ${v}drel_Press=press
@@ -217,12 +218,16 @@ export ${v}drel_End=draw_end
 export ${v}ctrl_Presses=presses
 export ${v}ctrl_Ctrl=ctrl
 export ${v}ctrl_Shift=shift
+export ${v}ctrl_Editing=editing
 export ${v}ctrl_Action=ctrl_action
 export ${v}note_Doc=ws.pages[i].doc
 export ${v}note_Note=note
 
 export ${v}fit_Canvas=page.canvas
 export ${v}fit_Left=TREE_W
+export ${v}fit_Sheet=sheet
+export ${v}sheet_Attrs=page.doc.root_attrs
+export ${v}sheet_Sheet=sheet
 export ${v}pan_Canvas=page.canvas
 # the point on the page under the mouse: in the update, then for the draw
 export ${v}world_Canvas=page.canvas
@@ -234,6 +239,7 @@ export ${v}pworld_Mouse=Vec2::from\(mouse_position\(\)\)
 export ${v}pworld_World=paste_pos
 export ${v}grid_Canvas=page.canvas
 export ${v}page_Canvas=page.canvas
+export ${v}page_Sheet=sheet
 export ${v}draw_Doc=page.doc
 export ${v}draw_Index=page.index
 export ${v}draw_Canvas=page.canvas
@@ -242,6 +248,10 @@ export ${v}draw_Selection=page.selection
 export ${v}hud_Canvas=page.canvas
 export ${v}hud_Title=title
 export ${v}hud_Hints=hints
+export ${v}hud_Outside=outside
+export ${v}outside_Nodes=page.doc.nodes
+export ${v}outside_Sheet=sheet
+export ${v}outside_Outside=outside
 export ${v}hints_Doc=page.doc
 export ${v}hints_Selection=page.selection
 export ${v}hints_Mode=ws.mode
@@ -588,14 +598,14 @@ cat << EOF
             }
 
             // Ctrl-Z undoes, Ctrl-Y and Ctrl-Shift-Z redo, Ctrl-A selects
-            // all (not while the editor is open)
+            // all (not while the editor is open, nor during a drag)
             let ctrl = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
             let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
+            let ${v}ctrl_Held = ws.open.is_some_and(|i| ws.pages[i].rect_select.is_some());
 
             ` ./ctrl-keys.sh ${v}ctrl_ `
 
-            if !editing
-                && let Some(i) = ws.open
+            if let Some(i) = ws.open
                 && ws.pages[i].error.is_none()
             {
                 let page = &mut ws.pages[i];
@@ -825,14 +835,10 @@ cat << EOF
 
                 ` ./editor-pick.sh ${v}pick_ `
 
-                // a new text opens with the cursor on its "?"
-                let editor = if open_new_text {
-                    ` ./editor-cursor.sh ${v}cur_ `
-
-                    editor_at
-                } else {
-                    editor
-                };
+                // the cursor in the node's text: a new text's "?", else the
+                // text's start
+                ` ./editor-cursor.sh ${v}cur_ `
+                let editor = editor_at;
 
                 ` ./editor-waits.sh ${v}waits_ `
                 ` ./editor-open.sh ${v}open_ `
@@ -904,11 +910,18 @@ cat << EOF
             let ${v}press_Left = is_mouse_button_pressed(MouseButton::Left);
             let ${v}press_Right = is_mouse_button_pressed(MouseButton::Right);
             let ${v}press_Space = is_key_down(KeyCode::Space);
+            let ${v}press_Busy = ws
+                .open
+                .is_some_and(|i| ws.pages[i].rect_select.is_some() || ws.pages[i].draw_from.is_some());
             ` ./canvas-press.sh ${v}press_ `
 
             // the open page's update: its view, and what a click does to it
             if let Some(i) = ws.open {
                 let page = &mut ws.pages[i];
+
+                // the page sheet, from the file's root (its viewBox, width
+                // and height), as other SVG viewers show it
+                ` ./page-sheet.sh ${v}sheet_ `
 
                 // fit once the window has its real size, and on F or Home
                 let sized = screen_width() > 0.0 && screen_height() > 0.0;
@@ -1080,6 +1093,8 @@ cat << EOF
 
                 // the point on the page under the mouse, for the previews
                 ` ./mouse-world.sh ${v}world_ `
+                // the page sheet, drawn and checked for shapes outside it
+                ` ./page-sheet.sh ${v}sheet_ `
 
                 // world space: the camera shows the canvas's view, y down like svg
                 let view_w = screen_width() / page.canvas.zoom;
@@ -1135,6 +1150,7 @@ cat << EOF
 
                 let can_undo = !page.history.undo.is_empty();
                 ` ./hud-hints.sh ${v}hints_ `
+                ` ./page-outside.sh ${v}outside_ `
                 ` ./draw-hud.sh ${v}hud_ `
             } else {
                 set_default_camera();

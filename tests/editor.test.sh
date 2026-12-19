@@ -87,6 +87,7 @@ export ${v}xml_Node=\(\&nodes[id]\)
 export ${v}xml_Xml=xml
 export ${v}cur_Editor=editor
 export ${v}cur_Xml=xml
+export ${v}cur_NewText=new_text
 export ${v}cur_Command=command
 
 cat << EOF
@@ -433,7 +434,8 @@ fn tdd_31_a_new_text_opens_with_the_cursor_on_its_question_mark() {
     let mut nodes: Vec<Node> = vec![];
     let mut selection = Selection::default();
     let mut mode = 9u8;
-    let pos = vec2(0.0, 0.0);
+    // (0, 0 before act.svg@6669c7c, which put the text's left edge off the page)
+    let pos = vec2(10.0, 10.0);
     ` ./add-text.sh ${v}text_ `
     assert!(open_text);
     // the node gains an attribute before it is written (the old id="text10")
@@ -442,10 +444,11 @@ fn tdd_31_a_new_text_opens_with_the_cursor_on_its_question_mark() {
     ` ./node-xml.sh ${v}xml_ `
 
     let editor = "emacsclient".to_string();
+    let new_text = true;
     ` ./editor-cursor.sh ${v}cur_ `
     let column = xml.find(">?").unwrap() + 2;
     assert_eq!(command, format!("emacsclient +1:{}", column));
-    assert!(column > r#"<text x="-7" y="3" fill="black" id="text1""#.len());
+    assert!(column > r#"<text x="3" y="13" fill="black" id="text1""#.len());
     assert_eq!(xml.chars().nth(column - 1), Some('?'));
 }
 
@@ -453,6 +456,7 @@ fn tdd_31_a_new_text_opens_with_the_cursor_on_its_question_mark() {
 fn each_editor_gets_the_cursor_its_own_way() {
     // the "?" on the text's second line, third column
     let xml = "<text x=\"1\">a\nb ?</text>".to_string();
+    let new_text = true;
     for (editor, want) in [
         ("emacs -nw", "emacs -nw +2:3"),
         ("/usr/bin/nano", "/usr/bin/nano +2,3"),
@@ -469,6 +473,7 @@ fn each_editor_gets_the_cursor_its_own_way() {
 #[test]
 fn an_editor_that_takes_no_cursor_or_a_text_without_a_question_mark_is_left_alone() {
     let xml = "<text x=\"1\">?</text>".to_string();
+    let new_text = true;
     for editor in ["xdg-open", "sed -i s/a/b/", "code --wait"] {
         let editor = editor.to_string();
         ` ./editor-cursor.sh ${v}cur_ `
@@ -479,6 +484,21 @@ fn an_editor_that_takes_no_cursor_or_a_text_without_a_question_mark_is_left_alon
     let editor = "emacs".to_string();
     ` ./editor-cursor.sh ${v}cur_ `
     assert_eq!(command, "emacs");
+}
+
+#[test]
+fn an_edit_opens_with_the_cursor_at_the_start_of_the_nodes_text() {
+    let new_text = false;
+    let editor = "emacsclient".to_string();
+    // at the text's first character, not on a "?" in it
+    let xml = "<text x=\"10\" y=\"20\">Done?</text>".to_string();
+    ` ./editor-cursor.sh ${v}cur_ `
+    assert_eq!(command, format!("emacsclient +1:{}", xml.find('>').unwrap() + 2));
+    assert_eq!(command, "emacsclient +1:21");
+    // a node with no text has nowhere to go
+    let xml = "<rect x=\"1\" y=\"2\" width=\"3\" height=\"4\"/>".to_string();
+    ` ./editor-cursor.sh ${v}cur_ `
+    assert_eq!(command, "emacsclient");
 }
 
 #[test]

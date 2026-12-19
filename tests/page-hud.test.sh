@@ -5,10 +5,15 @@
 # drawing functions stubbed to record what they drew.
 #
 # The interface these tests fix:
-#   draw-page.sh  binds Canvas. A PAGE_BG page at world (0, 0), PAGE_W x
-#       PAGE_H, with a border 2 screen pixels thick.
-#   draw-hud.sh   binds Canvas, Title and Hints. The hints, then a line with
-#       the title, the zoom in percent and the world point under the mouse.
+#   page-sheet.sh  binds Attrs and Sheet. The root's viewBox, else its width
+#       and height at (0, 0), else PAGE_W x PAGE_H.
+#   page-outside.sh  binds Nodes, Sheet and Outside. The shapes whose bounds
+#       pass the sheet's edge by more than OUTSIDE_SLACK.
+#   draw-page.sh  binds Canvas and Sheet. A PAGE_BG page over the sheet, with
+#       a border 2 screen pixels thick.
+#   draw-hud.sh   binds Canvas, Title, Hints and Outside. A warning when
+#       shapes are outside the page, the hints, then a line with the title,
+#       the zoom in percent and the world point under the mouse.
 #   hud-hints.sh  binds Doc, Selection, Mode and Hints. With a selection,
 #       that Enter edits the last selected node (by tag), a second click
 #       deselects, and Esc deselects all; without one, how to select, zoom,
@@ -26,6 +31,13 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../src" || exit 1
 v=mn_
 # maps
 export ${v}page_Canvas=canvas
+export ${v}page_Sheet=sheet
+export ${v}hud_Outside=outside
+export ${v}sheet_Attrs=attrs
+export ${v}sheet_Sheet=sheet
+export ${v}outside_Nodes=nodes
+export ${v}outside_Sheet=sheet
+export ${v}outside_Outside=outside
 export ${v}hud_Canvas=canvas
 export ${v}hud_Title=title
 export ${v}hud_Hints=hints
@@ -110,6 +122,7 @@ fn screen_width() -> f32 {
 #[test]
 fn the_page_is_a_white_sheet_at_the_origin() {
     let canvas = Canvas { offset: Vec2::ZERO, zoom: 2.0, panning: false, last_mouse: Vec2::ZERO };
+    let sheet = Rect::new(0.0, 0.0, PAGE_W, PAGE_H);
 
     ` ./draw-page.sh ${v}page_ `
 
@@ -123,11 +136,122 @@ fn the_page_is_a_white_sheet_at_the_origin() {
     );
 }
 
+// the sheet a root with these attributes gives
+fn sheet_of(pairs: &[(&str, &str)]) -> Rect {
+    let attrs: Vec<(String, String)> =
+        pairs.iter().map(|(k, value)| (k.to_string(), value.to_string())).collect();
+    ` ./page-sheet.sh ${v}sheet_ `
+    sheet
+}
+
+#[test]
+fn the_sheet_is_the_roots_view_box_else_its_size_else_750() {
+    // no size at all: the old 750x750 frame
+    assert_eq!(sheet_of(&[]), Rect::new(0.0, 0.0, PAGE_W, PAGE_H));
+    // width and height, px or not, at the origin
+    assert_eq!(sheet_of(&[("width", "1000"), ("height", "800px")]), Rect::new(0.0, 0.0, 1000.0, 800.0));
+    // the viewBox wins, commas or spaces, and may start in negative space
+    assert_eq!(
+        sheet_of(&[("width", "750"), ("height", "750"), ("viewBox", "-100 -50  900,800")]),
+        Rect::new(-100.0, -50.0, 900.0, 800.0)
+    );
+    assert_eq!(sheet_of(&[("viewBox", "0,0,750,750")]), Rect::new(0.0, 0.0, 750.0, 750.0));
+    // one with no size, or that doesn't read, is skipped
+    assert_eq!(
+        sheet_of(&[("width", "1200"), ("height", "900"), ("viewBox", "0 0 0 0")]),
+        Rect::new(0.0, 0.0, 1200.0, 900.0)
+    );
+    assert_eq!(
+        sheet_of(&[("width", "100%"), ("height", "-5"), ("viewBox", "0 0 a b")]),
+        Rect::new(0.0, 0.0, PAGE_W, PAGE_H)
+    );
+}
+
+#[test]
+fn the_page_is_drawn_as_the_files_sheet() {
+    let canvas = Canvas { offset: Vec2::ZERO, zoom: 1.0, panning: false, last_mouse: Vec2::ZERO };
+    let sheet = Rect::new(-25.0, -40.0, 1200.0, 900.0);
+
+    ` ./draw-page.sh ${v}page_ `
+
+    assert_eq!(
+        drawn(),
+        vec![
+            Drawn::Rect { rect: sheet, color: PAGE_BG },
+            Drawn::RectLines { rect: sheet, thickness: 2.0, color: PAGE_BORDER },
+        ]
+    );
+}
+
+// a node with just a tag and bounds, as mouse-rects.sh leaves it
+fn boxed(tag: &str, x: f32, y: f32, w: f32, h: f32) -> Node {
+    Node {
+        tag: tag.to_string(),
+        attrs: vec![],
+        text: String::new(),
+        bounds: Rect::new(x, y, w, h),
+        parent: None,
+        src: None,
+    }
+}
+
+#[test]
+fn shapes_past_the_sheets_edges_count_as_outside() {
+    let sheet = Rect::new(0.0, 0.0, PAGE_W, PAGE_H);
+    let nodes = vec![
+        // inside, and a stroke's padding past the edge: inside
+        boxed("rect", 10.0, 10.0, 100.0, 50.0),
+        boxed("rect", -1.0, -1.0, 752.0, 752.0),
+        boxed("text", -3.0, 700.0, 40.0, 21.0),
+        // past each edge
+        boxed("line", -25.0, 100.0, 50.0, 2.0),
+        boxed("rect", 100.0, -2500.0, 50.0, 50.0),
+        boxed("circle", 740.0, 100.0, 30.0, 30.0),
+        boxed("polyline", 100.0, 740.0, 10.0, 30.0),
+        // a <g> takes no space of its own
+        boxed("g", -900.0, -900.0, 10.0, 10.0),
+    ];
+
+    ` ./page-outside.sh ${v}outside_ `
+    assert_eq!(outside, 4);
+
+    // a bigger sheet that takes them all in
+    let sheet = Rect::new(-100.0, -2600.0, 1000.0, 3500.0);
+    ` ./page-outside.sh ${v}outside_ `
+    assert_eq!(outside, 0);
+}
+
+#[test]
+fn the_hud_warns_when_shapes_are_outside_the_page() {
+    let canvas = Canvas { offset: Vec2::ZERO, zoom: 1.0, panning: false, last_mouse: Vec2::ZERO };
+    let title = "act.svg";
+    let hints = "F: fit";
+
+    let outside = 1usize;
+    ` ./draw-hud.sh ${v}hud_ `
+    assert_eq!(
+        drawn()[0],
+        Drawn::Text { text: "1 shape outside the page: other SVG viewers won't show it".to_string() }
+    );
+
+    let outside = 3usize;
+    ` ./draw-hud.sh ${v}hud_ `
+    assert_eq!(
+        drawn()[0],
+        Drawn::Text { text: "3 shapes outside the page: other SVG viewers won't show them".to_string() }
+    );
+
+    let outside = 0usize;
+    ` ./draw-hud.sh ${v}hud_ `
+    assert_eq!(drawn().len(), 2, "{:?}", drawn());
+}
+
 #[test]
 fn the_hud_shows_the_file_the_zoom_and_the_world_point() {
     let canvas = Canvas { offset: vec2(-50.0, 10.0), zoom: 2.5, panning: false, last_mouse: Vec2::ZERO };
     let title = "act.svg";
     let hints = "F: fit";
+    let outside = 0usize;
 
     ` ./draw-hud.sh ${v}hud_ `
 

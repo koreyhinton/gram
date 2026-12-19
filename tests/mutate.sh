@@ -161,7 +161,7 @@ mutant() { MT_KINDS+=("$1"); MT_NAMES+=("$2"); MT_FILES+=("$3"); MT_SEDS+=("$4")
 tests_for() {
     case "$1" in
         src/canvas-fit.sh | src/canvas-update.sh) echo canvas ;;
-        docs/examples/pins.svg | docs/examples/collab.svg | src/add-arrow.sh | src/add-line.sh | src/add-node.sh | \
+        docs/examples/pins.svg | docs/examples/collab.svg | docs/examples/decision.svg | src/add-arrow.sh | src/add-line.sh | src/add-node.sh | \
             src/add-rect.sh | src/add-text.sh | src/models.sh) echo draw ;;
         src/draw-doc.sh) echo draw_doc ;;
         src/edit-escape.sh | src/editor-open.sh | src/editor-pick.sh | src/editor-poll.sh | \
@@ -170,7 +170,7 @@ tests_for() {
         src/select-group.sh | src/transform-note.sh) echo groups ;;
         src/key-presses.sh) echo keys ;;
         src/banner.sh | src/draw-hud.sh | src/draw-page.sh | src/draw-rect-select.sh | \
-            src/mode-notice.sh) echo page_hud ;;
+            src/mode-notice.sh | src/page-sheet.sh | src/page-outside.sh) echo page_hud ;;
         src/copy-ready.sh | src/doc-xml.sh | src/page-save.sh) echo save ;;
         src/selection-doc.sh | src/paste-at.sh | src/paste.sh | src/delete-selection.sh) echo clipboard ;;
         src/editor-cursor.sh | src/editor-waits.sh) echo editor ;;
@@ -196,7 +196,7 @@ tests_for() {
 }
 
 # ---- not implemented: each snippet the tests inline ----
-for snippet in svg-load spatial-index canvas-update canvas-fit draw-grid draw-page \
+for snippet in svg-load spatial-index canvas-update canvas-fit draw-grid draw-page page-sheet page-outside \
     draw-doc draw-hud workspace-args tree-scan tree-click tree-draw page-error \
     editor-pick editor-open editor-poll file-watch mouse-rects hit-test select node-xml \
     node-apply map banner mode-notice hud-hints key-presses select-group transform-note \
@@ -241,6 +241,10 @@ mutant bug "the index skips the first node" src/spatial-index.sh \
 # ---- the canvas ----
 mutant bug "zoom isn't anchored at the cursor" src/canvas-update.sh \
     '/\.offset = \${v}world_before - /d'
+mutant bug "the wheel steps from the zoom, so 100% is out of reach after a fit" src/canvas-update.sh \
+    's/(\${v}level + 1e-3)\.floor() + 1\.0/${v}level + 1.0/'
+mutant bug "a zoom on a level rounds onto itself" src/canvas-update.sh \
+    's/(\${v}level - 1e-3)\.ceil()/${v}level.ceil()/'
 mutant bug "zoom isn't clamped" src/canvas-update.sh \
     's/\.clamp(ZOOM_MIN, ZOOM_MAX);/;/'
 mutant bug "a pan ignores the zoom" src/canvas-update.sh \
@@ -252,7 +256,7 @@ mutant bug "a new drag jumps from the last mouse position" src/canvas-update.sh 
 mutant bug "fit ignores the tree panel" src/canvas-fit.sh \
     's/vec2(\${!left} + (screen_width() - \${!left}) \* 0\.5,/vec2(screen_width() * 0.5,/'
 mutant bug "fit doesn't center the page" src/canvas-fit.sh \
-    's/\.offset = vec2(PAGE_W, PAGE_H) \* 0\.5/.offset = Vec2::ZERO * 0.5/'
+    's/\.offset = \${v}sheet\.center()/.offset = ${v}sheet.point()/'
 
 # ---- the grid ----
 mutant bug "the grid draws past the view" src/draw-grid.sh \
@@ -303,6 +307,28 @@ mutant bug "tiny text draws glyphs" src/draw-doc.sh \
     's/if screen_px < TEXT_LOD_PX {/if false {/'
 mutant bug "the page border scales with zoom" src/draw-page.sh \
     's/2\.0 \/ \${!canvas}\.zoom/2.0/'
+mutant bug "the page is always the 750x750 frame" src/draw-page.sh \
+    's/let \${v}sheet: Rect = \${!sheet};/let ${v}sheet = Rect::new(0.0, 0.0, PAGE_W, PAGE_H);/'
+mutant bug "fit frames the 750x750 frame, not the file's sheet" src/canvas-fit.sh \
+    's/let \${v}sheet: Rect = \${!sheet};/let ${v}sheet = Rect::new(0.0, 0.0, PAGE_W, PAGE_H);/'
+mutant bug "the sheet ignores the viewBox" src/page-sheet.sh \
+    's/let \${v}view_box: Option<Rect> = \${v}attr("viewBox")/let ${v}view_box: Option<Rect> = None::<String>/'
+mutant bug "the sheet ignores width and height" src/page-sheet.sh \
+    's/\${v}length("width")\.unwrap_or(PAGE_W)/PAGE_W/'
+mutant bug "a viewBox with no size is the sheet" src/page-sheet.sh \
+    's/ \&\& nums\[2\] > 0\.0 \&\& nums\[3\] > 0\.0//'
+mutant bug "a width that isn't above 0 is the sheet's" src/page-sheet.sh \
+    's/\.filter(|n| n\.is_finite() \&\& \*n > 0\.0)/.map(|n| n.abs())/'
+mutant bug "shapes outside the page aren't counted" src/page-outside.sh \
+    's/\.count();/.count() * 0;/'
+mutant bug "a stroke's padding past the edge counts as outside" src/page-outside.sh \
+    's/OUTSIDE_SLACK/0.0/g'
+mutant bug "a <g> counts as a shape outside the page" src/page-outside.sh \
+    '/\.filter(|node| SHAPE_TAGS\.contains/d'
+mutant bug "only the top and left edges are checked" src/page-outside.sh \
+    '/|| node\.bounds\.right() > /,/|| node\.bounds\.bottom() > /d'
+mutant bug "the HUD never warns about shapes outside the page" src/draw-hud.sh \
+    's/if \${!outside} > 0 {/if false {/'
 mutant bug "the HUD's mouse point ignores the zoom" src/draw-hud.sh \
     's/Vec2::from(mouse_position()) \/ \${!canvas}\.zoom/Vec2::from(mouse_position())/'
 
@@ -479,6 +505,9 @@ mutant bug "a rect's edit moves its label through points" src/map.sh \
 # text, so a click beside it took the label, not its box
 mutant bug "a label's box is 12 px a character" src/mouse-rects.sh \
     's/                max_x = x\.trunc() + width;/                max_x = x.trunc() + 12.0 * ${v}node.text.chars().count() as f32;/'
+# TDDTEST49 FIX: a box that fits the text, not one with room above and below it
+mutant bug "a text's box is taller than its text" src/mouse-rects.sh \
+    's/min_y = y\.trunc() - 17\.0;/min_y = y.trunc() - 24.0;/'
 # TDDTEST2 FTR (line mode) is the missing add-line.sh above
 mutant bug "a line's ends aren't rounded" src/add-line.sh \
     's/let \${v}at = \${!pos}\.round() + Vec2::ZERO;/let ${v}at = ${!pos} + Vec2::ZERO;/'
@@ -535,7 +564,8 @@ mutant bug "a line that follows moves only its start" src/map.sh \
 mutant bug "a line follows a line by its start" src/map.sh \
     's/let line_to_line = \${!after}\.tag == "line" \&\& is_line;/let line_to_line = false;/'
 # TDDTEST5 FTR: a swimlane loses a click to what's inside it, and since
-# step 26 (TDDTEST43 FIX) any shape to one whose edge is nearer
+# step 26 (TDDTEST43 FIX) any shape to one whose edge is nearer; TDDTEST47
+# FIX: the move picks the same way (move-start.sh takes hit-test's pick)
 mutant bug "a click picks the first box, not the nearest edge" src/hit-test.sh \
     's/a\.0\.total_cmp(\&b\.0)\.then(a\.1\.cmp(\&b\.1))/a.1.cmp(\&b.1)/'
 mutant bug "a rect drawn up or left keeps its first click as the corner" src/add-rect.sh \
@@ -549,6 +579,9 @@ mutant bug "a nearly level arrow isn't straightened" src/add-arrow.sh \
 # TDDTEST41 FIX: a press outside the drawing adds nothing (the tree panel)
 mutant bug "a press over the tree panel draws" src/canvas-press.sh \
     's/let \${v}on_canvas = \${!mouse}\.x >= TREE_W \&\& /let ${v}on_canvas = /'
+# TDDTEST54 FIX, TDDTEST55 FIX
+mutant bug "a right-click interrupts a shape being drawn" src/canvas-press.sh \
+    's/ \&\& !\${!busy};/;/'
 mutant bug "arrowhead arms are 10 long" src/models.sh \
     's/^const ARROW_ARM: f32 = 14\.142136;/const ARROW_ARM: f32 = 10.0;/'
 mutant bug "the arrowhead's arms are swapped" src/add-arrow.sh \
@@ -593,6 +626,9 @@ mutant bug "a fork/join bar is 1 wide" src/add-line.sh \
 # TDDTEST14 FTR
 mutant bug "a new text isn't selected" src/add-text.sh \
     '/^    \${!selection} = Selection { ids: vec!\[\${!nodes}\.len() - 1\], group: None };$/d'
+# TDDTEST51 FIX
+mutant bug "a new text opens the node before it" src/add-text.sh \
+    's/ids: vec!\[\${!nodes}\.len() - 1\]/ids: vec![${!nodes}.len().saturating_sub(2)]/'
 mutant bug "text mode stays in text mode" src/add-text.sh \
     '/^    \${!mode} = 0;$/d'
 mutant bug "a new text doesn't open in the editor" src/add-text.sh \
@@ -655,6 +691,9 @@ mutant bug "the pins example lost its final node's dot" docs/examples/pins.svg \
 # the Collab add-on palette (act.svg@a1a4829, step 21)
 mutant bug "the collab example lost its dashed divider" docs/examples/collab.svg \
     '/<line x1="110" y1="140" x2="590" y2="140"/d'
+# the Decision add-on palette (act.svg@3388b6d, CT/45)
+mutant bug "the decision example lost its first decision node" docs/examples/decision.svg \
+    '/<polyline points="279 212 286 195 /d'
 
 # ---- save and copy the page (act.svg@df9a465, step 16) ----
 # TDDTEST19 FTR, TDDTEST20 FTR: Ctrl-S and Ctrl-Shift-C
@@ -752,6 +791,10 @@ mutant bug "a press is a drag by world distance" src/rect-select-move.sh \
     's/ \* \${!zoom} > DRAG_PX/ > DRAG_PX/'
 mutant bug "a drag that comes back is a click" src/rect-select-move.sh \
     's/\${!drag} = \${!drag} || /${!drag} = /'
+# TDDTEST50 FIX: the old app clicked each shape it found, and the click on one
+# of two overlapping rects landed on the other
+mutant bug "a rect takes only one of two overlapping shapes" src/rect-select.sh \
+    's/^    \${v}inside\.sort_unstable();$/&\n    ${v}inside.dedup_by(|b, a| ${!doc}.nodes[*a].bounds.overlaps(\&${!doc}.nodes[*b].bounds));/'
 # TDDTEST38: a rect dragged backwards
 mutant bug "a rect works only from its top left corner" src/rect-select.sh \
     's/let \${v}min = \${!from}\.min(\${!to});/let ${v}min = ${!from};/; s/let \${v}max = \${!from}\.max(\${!to});/let ${v}max = ${!to};/'
@@ -771,6 +814,7 @@ mutant bug "a node's attributes are dropped at load" src/svg-load.sh \
 mutant bug "Shift + an arrow moves 1" src/arrow-delta.sh \
     's/let \${v}step = if \${!shift} { SHIFT_NUDGE } else { 1\.0 };/let ${v}step = 1.0;/'
 # gh-17: click-drag to move nodes
+# TDDTEST48 FIX: where the drag began decides, not what it crosses
 mutant bug "a drag on empty space moves the selection" src/move-start.sh \
     's/let mut \${!moving} = \${!hit}\.is_some() \&\& /let mut ${!moving} = /'
 mutant bug "a drag on a selected node selects just that node" src/move-start.sh \
@@ -838,6 +882,13 @@ mutant bug "Ctrl-C does nothing" src/ctrl-keys.sh \
     '/                KeyCode::C => \${!action} = Some(CtrlAction::Copy),/d'
 mutant bug "Ctrl-V does nothing" src/ctrl-keys.sh \
     '/                KeyCode::V => \${!action} = Some(CtrlAction::Paste),/d'
+# TDDTEST53 FIX
+mutant bug "the Ctrl chords work while the editor is open" src/ctrl-keys.sh \
+    's/    if \${!editing} {/    if false {/'
+mutant bug "a key changes the shapes under a drag" src/ctrl-keys.sh \
+    's/    if \${!held} \&\& !\${v}reads_only {/    if false {/'
+mutant bug "a save or a copy waits for a drag to end" src/ctrl-keys.sh \
+    's/    if \${!held} \&\& !\${v}reads_only {/    if ${!held} {/'
 mutant bug "a paste lands where it was copied" src/paste-at.sh \
     's/        Some(anchor) => \${!pos}\.round() - anchor + Vec2::ZERO,/        Some(anchor) => Vec2::ZERO * anchor,/'
 mutant bug "a paste lands its first shape at the mouse" src/paste-at.sh \
@@ -870,6 +921,12 @@ mutant bug "the cursor lands just before the ?" src/editor-cursor.sh \
     's/let column = before\.rsplit(.\\n.)\.next()\.unwrap_or("")\.chars()\.count() + 1;/let column = before.rsplit(\x27\\n\x27).next().unwrap_or("").chars().count();/'
 mutant bug "the cursor counts a ? in an attribute" src/editor-cursor.sh \
     's/let \${v}text_at = \${!xml}\.find(.>.)\.map(|at| at + 1)\.unwrap_or(\${!xml}\.len());/let ${v}text_at = 0usize;/'
+mutant bug "an edit opens with the cursor at the file's start, not the text's" src/editor-cursor.sh \
+    's/(\${v}text_at < \${!xml}\.len())\.then_some(\${v}text_at)/None/'
+mutant bug "an edit opens with the cursor on the text's ?" src/editor-cursor.sh \
+    's/let \${v}mark = if \${!new_text} {/let ${v}mark = if true {/'
+mutant bug "a node with no text gets a cursor past its end" src/editor-cursor.sh \
+    's/(\${v}text_at < \${!xml}\.len())\.then_some/(${v}text_at <= ${!xml}.len()).then_some/'
 mutant bug "the cursor's line is always the first" src/editor-cursor.sh \
     's/let line = before\.matches(.\\n.)\.count() + 1;/let line = 1;/'
 mutant bug "every editor gets +line:col" src/editor-cursor.sh \

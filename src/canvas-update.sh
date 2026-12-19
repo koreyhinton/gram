@@ -5,7 +5,9 @@
 #   input/output:  Canvas  Canvas (declared by the caller)
 #
 # Pan: middle-drag, or Space + left-drag. Zoom: the wheel, keeping the world
-# point under the cursor in place.
+# point under the cursor in place. Each notch goes to the next zoom level,
+# a power of ZOOM_STEP, so 100% (the SVG's own size) is always one of them;
+# a zoom between levels (after a fit) goes to the next level that way.
 
 v=$1
 # maps
@@ -23,12 +25,19 @@ cat << EOF
     ${!canvas}.panning = ${v}pan_held;
     ${!canvas}.last_mouse = ${v}mouse;
 
-    // zoom by a fixed factor per wheel notch, anchored at the cursor
+    // zoom a level per wheel notch, anchored at the cursor; the levels are
+    // ZOOM_STEP to a whole power, so 1.0 is one, and the small margin keeps
+    // a zoom already on a level from rounding onto itself
     let (_, ${v}wheel_y) = mouse_wheel();
     if ${v}wheel_y != 0.0 {
         let ${v}world_before = ${!canvas}.offset + ${v}mouse / ${!canvas}.zoom;
-        let ${v}factor = if ${v}wheel_y > 0.0 { ZOOM_STEP } else { 1.0 / ZOOM_STEP };
-        ${!canvas}.zoom = (${!canvas}.zoom * ${v}factor).clamp(ZOOM_MIN, ZOOM_MAX);
+        let ${v}level = ${!canvas}.zoom.ln() / ZOOM_STEP.ln();
+        let ${v}next = if ${v}wheel_y > 0.0 {
+            (${v}level + 1e-3).floor() + 1.0
+        } else {
+            (${v}level - 1e-3).ceil() - 1.0
+        };
+        ${!canvas}.zoom = ZOOM_STEP.powf(${v}next).clamp(ZOOM_MIN, ZOOM_MAX);
         ${!canvas}.offset = ${v}world_before - ${v}mouse / ${!canvas}.zoom;
     }
 

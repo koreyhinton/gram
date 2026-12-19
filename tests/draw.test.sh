@@ -37,11 +37,12 @@
 #       <text x y fill="black">?</text> 7 left and 3 below it, selects only
 #       it, goes back to mode 0 and sets Open (declared here) so the caller
 #       opens it in the editor.
-#   canvas-press.sh  binds Mouse, Left, Right, Space, Editing, Click and
+#   canvas-press.sh  binds Mouse, Left, Right, Space, Editing, Busy, Click and
 #       RightClick. A press counts (Click, RightClick) only right of the tree
 #       panel (TREE_W), never with the editor open; Space held makes a left
 #       press a pan. The page sheet's edge is no bound: the canvas is
-#       infinite (act.svg@1079359, gh-33).
+#       infinite (act.svg@1079359, gh-33). A right press does nothing while
+#       Busy, a left press or a half-drawn shape (act.svg@1266eb6).
 
 : "${NSMAP:?set NSMAP (see test.sh)}"
 
@@ -104,6 +105,7 @@ export ${v}press_Left=left
 export ${v}press_Right=right
 export ${v}press_Space=space
 export ${v}press_Editing=editing
+export ${v}press_Busy=busy
 export ${v}press_Click=canvas_click
 export ${v}press_RightClick=canvas_right_click
 
@@ -122,6 +124,62 @@ export ${v}dend_End=drag_end
 # snippet's first call), the mouse moves past DRAG_PX, and the release ends
 # it there (draw-release.sh, then the snippet again). In a block, so its pos
 # doesn't leak; the snippet's From is from, its Pos pos.
+export ${v}rsel_Doc=doc
+export ${v}rsel_Index=index
+export ${v}rsel_From=corner
+export ${v}rsel_To=opposite
+export ${v}rsel_Selection=selection
+
+# interrupted_draw: a rounded rect dragged from (10, 10) to (100, 100), with a
+# right-click on the way, then a left click off the canvas (TDD TEST 54 and
+# 55). Needs mut doc and mut from, and radius.
+interrupted_draw() {
+    cat << DRAW
+    let (space, editing) = (false, false);
+    {
+        let pos = vec2(10.0, 10.0);
+DRAW
+    ./add-rect.sh ${v}rect_
+    cat << DRAW
+        let mut drag_press = RectSelect { from: pos, drag: false };
+        let drag_zoom = 1.0f32;
+        let drag_mouse = vec2(100.0, 100.0);
+DRAW
+    ./rect-select-move.sh ${v}dmove_
+    cat << DRAW
+        // the right button goes down with the left still held
+        let screen = vec2(TREE_W + 100.0, 100.0);
+        let (left, right) = (false, true);
+        let busy = from.is_some();
+DRAW
+    ./canvas-press.sh ${v}press_
+    cat << DRAW
+        assert!(!canvas_click && !canvas_right_click, "a right-click does nothing mid-draw");
+        // the mouse wobbles, then the left button is let go
+        let drag_mouse = vec2(80.0, 80.0);
+DRAW
+    ./rect-select-move.sh ${v}dmove_
+    cat << DRAW
+        let drag_mouse = vec2(100.0, 100.0);
+DRAW
+    ./draw-release.sh ${v}dend_
+    cat << DRAW
+        let pos = drag_end.expect("the drag still ends the shape");
+DRAW
+    ./add-rect.sh ${v}rect_
+    cat << DRAW
+        // the left click that closed the browser's menu, outside its drawing
+        let screen = vec2(TREE_W - 10.0, 94.0);
+        let (left, right) = (true, false);
+        let busy = from.is_some();
+DRAW
+    ./canvas-press.sh ${v}press_
+    cat << DRAW
+        assert!(!canvas_click);
+    }
+DRAW
+}
+
 drag() {
     cat << DRAG
     {
@@ -581,19 +639,22 @@ fn the_swim3_example_opens_with_lanes_that_lose_clicks_to_the_header_line() {
 // the old Pins (devbox@716c2d6) and Connectors (devbox@c8a9616) templates,
 // as docs/examples files: each opens, with every node the template had
 #[test]
-fn the_pins_connectors_and_collab_examples_open() {
+fn the_pins_connectors_collab_and_decision_examples_open() {
     for (file, want) in [
-        ("pins.svg", [("text", 8), ("circle", 3), ("rect", 6), ("polyline", 5)]),
-        ("connectors.svg", [("text", 9), ("circle", 5), ("rect", 2), ("polyline", 4)]),
+        ("pins.svg", vec![("text", 8), ("circle", 3), ("rect", 6), ("polyline", 5)]),
+        ("connectors.svg", vec![("text", 9), ("circle", 5), ("rect", 2), ("polyline", 4)]),
         // the Collab add-on palette (act.svg@a1a4829, gh-24): its comment
         // isn't a node
-        ("collab.svg", [("text", 16), ("circle", 1), ("rect", 4), ("line", 4)]),
+        ("collab.svg", vec![("text", 16), ("circle", 1), ("rect", 4), ("line", 4)]),
+        // the Decision add-on palette (act.svg@3388b6d, CT/45): questions
+        // inside wide, six-sided decision nodes
+        ("decision.svg", vec![("text", 18), ("circle", 3), ("rect", 3), ("line", 10), ("polyline", 18)]),
     ] {
         let path = format!("{}/docs/examples/{}", env!("CARGO_MANIFEST_DIR"), file);
         let svg_text = std::fs::read_to_string(&path).unwrap();
         ` ./svg-load.sh ${v}load_ `
         assert_eq!(error, None, "{}", file);
-        for (tag, count) in want {
+        for &(tag, count) in &want {
             assert_eq!(doc.nodes.iter().filter(|node| node.tag == tag).count(), count, "{} {}", file, tag);
         }
         assert_eq!(doc.nodes.len(), want.iter().map(|(_, count)| count).sum::<usize>(), "{}", file);
@@ -743,6 +804,7 @@ fn tdd_41_a_press_over_the_tree_draws_nothing() {
     let mut from: Option<Vec2> = None;
     let (width, radius) = ("1", "0");
     let (left, right, space, editing) = (true, false, false, false);
+    let busy = false;
 
     // over the tree panel
     let screen = vec2(TREE_W - 10.0, 100.0);
@@ -759,5 +821,73 @@ fn tdd_41_a_press_over_the_tree_draws_nothing() {
         `drag ./add-line.sh ${v}line_ 800.0 100.0 600.0 100.0`
     }
     assert_eq!(doc.nodes.len(), 1);
+}
+
+// ---- act.svg@6669c7c, @1266eb6: a text by an arrow, right-clicks ----
+
+// TDD TEST 51 - CLICK TO PLACE TEXT SHOULD OPEN TEXT WINDOW NOT POLYLINE
+// (CT/41). The old app clicked the new text's left edge to open it, where an
+// arrow beside it took the click; gram selects the node it just made.
+#[test]
+fn tdd_51_a_text_placed_by_an_arrow_opens_the_text() {
+    let mut doc = Doc::default();
+    let mut from: Option<Vec2> = None;
+    let mode = 5u8;
+    let pos = vec2(105.0, 101.0);
+    ` ./add-node.sh ${v}node_ `
+    `drag ./add-arrow.sh ${v}arrow_ 107.0 113.0 111.0 150.0`
+    assert_eq!(doc.nodes.last().unwrap().tag, "polyline");
+
+    let mut selection = Selection::default();
+    let mut mode = 9u8;
+    let pos = vec2(124.0, 130.0);
+    ` ./add-text.sh ${v}text_ `
+
+    assert!(open);
+    assert_eq!(mode, 0);
+    let id = *selection.ids.last().expect("the new text is selected");
+    ` ./node-xml.sh ${v}xml_ `
+    assert_eq!(xml, r#"<text x="117" y="133" fill="black">?</text>"#);
+}
+
+// TDD TEST 54 - RIGHT-CLICK INTERRUPTING RECT DRAW THEN LEFT-CLICK DISMISS
+// DOESN'T CREATE A NEW RECT WITH NEGATIVE WIDTH (OR HEIGHT) (CT/44)
+#[test]
+fn tdd_54_a_right_click_mid_draw_leaves_one_whole_rect() {
+    let mut doc = Doc::default();
+    let mut from: Option<Vec2> = None;
+    let radius = "10";
+    `interrupted_draw`
+
+    assert_eq!(doc.nodes.len(), 1);
+    let id = 0;
+    ` ./node-xml.sh ${v}xml_ `
+    assert!(xml.contains(r#"width="90" height="90""#), "{}", xml);
+
+    // with the rect done, a right-click on the canvas counts again
+    let screen = vec2(TREE_W + 50.0, 50.0);
+    let (left, right) = (false, true);
+    let busy = from.is_some();
+    ` ./canvas-press.sh ${v}press_ `
+    assert!(canvas_right_click);
+}
+
+// TDD TEST 55 - RIGHT-CLICK INTERRUPTING RECT DRAW THEN LEFT-CLICK DISMISS
+// AND THEN TRY TO SELECT ORIGINAL RECTANGLE SHOULD RESULT IN A SELECTION
+#[test]
+fn tdd_55_a_rect_drawn_through_a_right_click_can_be_selected() {
+    let mut doc = Doc::default();
+    let mut from: Option<Vec2> = None;
+    let radius = "10";
+    `interrupted_draw`
+
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let (corner, opposite) = (vec2(0.0, 0.0), vec2(750.0, 750.0));
+    ` ./rect-select.sh ${v}rsel_ `
+    assert_eq!(doc.nodes.len(), 1);
+    assert_eq!(selection.ids, vec![0]);
 }
 EOF
