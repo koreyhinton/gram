@@ -108,6 +108,9 @@ const DROP_CONFIRM_SECS: f64 = 3.0;
 // a press on the canvas moved more than this many screen pixels is a drag
 // (rect-select-move.sh)
 const DRAG_PX: f32 = 4.0;
+// a rect's corner is grabbed to resize it from this many screen pixels
+// inside its click box, and half that outside (resize-start.sh)
+const CORNER_PX: f32 = 8.0;
 // Shift + an arrow key moves the selection this far (world units)
 const SHIFT_NUDGE: f32 = 20.0;
 // the rect a drag selects with: a dotted border (the old selMarker's royal
@@ -123,6 +126,9 @@ const DECISION_HALF: f32 = 7.0;
 const INITIAL_R: f32 = 10.0;
 const FINAL_DOT_R: f32 = 6.0;
 const FINAL_RING_R: f32 = 10.0;
+// a pin's width and height: a click in rect mode (add-pin.sh), the size in
+// docs/examples/pins.svg
+const PIN_SIZE: f32 = 15.0;
 // a new text's "?" sits this far from the click, so it lands under the cursor
 const TEXT_OFFSET: Vec2 = vec2(-7.0, 3.0);
 
@@ -211,6 +217,19 @@ struct Selection {
 struct RectSelect {
     from: Vec2,
     drag: bool,
+}
+
+// a press in select mode on a rect's corner, which a drag resizes
+// (resize-start.sh, resize.sh): the rect, which of its corners, its x, y,
+// width and height before the drag changed it (None until then), and how far
+// the drag has moved the corner, in whole world units
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Resize {
+    id: usize,
+    left: bool,
+    top: bool,
+    start: Option<[f64; 4]>,
+    by: Vec2,
 }
 
 // a page's undo history: snapshots of its Doc, the newest last. A change
@@ -359,6 +378,8 @@ struct Page {
     // a drag in select mode that moves the selection (move-start.sh): how far
     // it has moved it so far, in whole world units
     moving: Option<Vec2>,
+    // a press in select mode on a rect's corner: a drag resizes the rect
+    resizing: Option<Resize>,
     // what can be undone and redone (history-push.sh, history-step.sh)
     history: History,
     // the page as last loaded or saved: undoing back to it clears dirty

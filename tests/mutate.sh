@@ -162,7 +162,7 @@ tests_for() {
     case "$1" in
         src/canvas-fit.sh | src/canvas-update.sh) echo canvas ;;
         docs/examples/pins.svg | docs/examples/collab.svg | docs/examples/decision.svg | src/add-arrow.sh | src/add-line.sh | src/add-node.sh | \
-            src/add-rect.sh | src/add-text.sh | src/models.sh) echo draw ;;
+            src/add-pin.sh | src/add-rect.sh | src/add-text.sh | src/models.sh) echo draw ;;
         src/draw-doc.sh) echo draw_doc ;;
         src/edit-escape.sh | src/editor-open.sh | src/editor-pick.sh | src/editor-poll.sh | \
             src/file-watch.sh | src/node-edit-check.sh) echo editor ;;
@@ -177,10 +177,10 @@ tests_for() {
         src/canvas-press.sh | src/draw-release.sh) echo draw ;;
         src/mouse-world.sh) echo draw select ;;
         src/arrow-delta.sh | src/map.sh | src/move-delta.sh | src/move-start.sh | src/rect-select-move.sh | \
-            src/rect-select-shows.sh | src/rect-select.sh) echo select ;;
+            src/rect-select-shows.sh | src/rect-select.sh | src/resize-start.sh | src/resize.sh) echo select ;;
         src/attr-nums.sh) echo svg_load ;;
         src/history-push.sh | src/history-step.sh | src/select-all.sh) echo undo ;;
-        src/page-error.sh | src/tree-click.sh | src/tree-draw.sh | src/tree-scan.sh | \
+        src/page-error.sh | src/page-reload.sh | src/tree-click.sh | src/tree-draw.sh | src/tree-scan.sh | \
             src/workspace-args.sh) echo workspace ;;
         src/hit-test.sh | src/node-xml.sh | src/spatial-index.sh) echo draw select ;;
         src/node-apply.sh) echo save select ;;
@@ -204,7 +204,7 @@ for snippet in svg-load spatial-index canvas-update canvas-fit draw-grid draw-pa
     node-edit-check add-node add-text arrow-delta nudge doc-xml page-save copy-ready attr-nums \
     rect-select-move rect-select draw-rect-select selection-doc paste-at paste delete-selection \
     editor-cursor draw-release editor-waits mouse-world canvas-press move-start move-delta \
-    rect-select-shows; do
+    rect-select-shows page-reload resize-start resize add-pin; do
     mutant missing "${snippet}.sh not written" "src/${snippet}.sh" '/^cat << EOF$/,/^EOF$/d'
 done
 
@@ -215,6 +215,16 @@ mutant bug "a broken attribute loads without an error" src/svg-load.sh \
     's/\${!error} = Some(format!("invalid attribute in/let _ = Some(format!("invalid attribute in/'
 mutant bug "a file without an <svg> root loads without an error" src/svg-load.sh \
     's/    if \${!error}\.is_none() \&\& !\${v}seen_root {/    if false {/'
+mutant bug "a file that stops early loads without an error" src/svg-load.sh \
+    's/let Some(unclosed) = \${v}open\.last()/let Some(unclosed) = ${v}open.last().filter(|_| false)/' "svg_load"
+mutant bug "a save that doesn't parse blanks the page" src/page-reload.sh \
+    's/if \${!error}\.is_some() \&\& \${!page}\.error\.is_none() {/if false {/'
+mutant bug "a kept drawing passes for the file's" src/page-reload.sh \
+    '/\.saved = Doc::default();/d'
+mutant bug "a reload can't be undone" src/page-reload.sh \
+    '/\${!before} = Some(/d'
+mutant bug "undo goes back to a page that never opened" src/page-reload.sh \
+    's/if \${!page}\.error\.is_none() \&\& \${!doc} != /if ${!doc} != /'
 mutant bug "entities are dropped from text" src/svg-load.sh \
     "/\.text\.push('&');/d"
 mutant bug "text boxes ignore the character widths" src/mouse-rects.sh \
@@ -518,7 +528,7 @@ mutant bug "a drawn line goes inside the first node" src/add-line.sh \
 mutant bug "line mode says Coming Soon" src/mode-notice.sh \
     '/            1 => "1 => Line Mode"\.to_string(),/d'
 mutant bug "line mode's hints say how to select" src/hud-hints.sh \
-    's/        _ if \[1, 2, 3, 4, 8\]\.contains(\&\${!mode}) => format!(/        _ if false => format!(/'
+    's/        _ if \[1, 2, 4, 8\]\.contains(\&\${!mode}) => format!(/        _ if false => format!(/'
 
 # ---- undo, redo and select all (step 5a) ----
 mutant bug "a new change keeps redo" src/history-push.sh \
@@ -588,8 +598,8 @@ mutant bug "the arrowhead's arms are swapped" src/add-arrow.sh \
     's/in \[-45\.0f32, 45\.0\]/in [45.0f32, -45.0]/'
 mutant bug "arrow and rect modes say Coming Soon" src/mode-notice.sh \
     '/            [23] => "[23] => [A-Za-z]* Mode"\.to_string(),/d'
-mutant bug "arrow and rect modes' hints say how to draw a line" src/hud-hints.sh \
-    's/        _ if \[1, 2, 3, 4, 8\]\.contains(\&\${!mode}) => format!(/        _ if [1].contains(\&${!mode}) => format!(/'
+mutant bug "arrow mode's hints say how to select" src/hud-hints.sh \
+    's/        _ if \[1, 2, 4, 8\]\.contains(\&\${!mode}) => format!(/        _ if [1].contains(\&${!mode}) => format!(/'
 # Esc twice drops an open edit
 mutant bug "the first Esc drops the edit" src/edit-escape.sh \
     's/    if \${v}confirms {/    if true {/'
@@ -640,7 +650,7 @@ mutant bug "modes 4 to 9 say Coming Soon" src/mode-notice.sh \
 mutant bug "the one-click modes' hints say how to select" src/hud-hints.sh \
     's/        _ if \[5, 6, 7, 9\]\.contains(\&\${!mode}) => format!(/        _ if false => format!(/'
 mutant bug "rounded rect and fork/join modes' hints say how to select" src/hud-hints.sh \
-    's/        _ if \[1, 2, 3, 4, 8\]\.contains(\&\${!mode}) => format!(/        _ if [1, 2, 3].contains(\&${!mode}) => format!(/'
+    's/        _ if \[1, 2, 4, 8\]\.contains(\&\${!mode}) => format!(/        _ if [1, 2].contains(\&${!mode}) => format!(/'
 
 # ---- circle <-> line, a rect moved twice (devbox@805fd51 and @8a8a291, steps 8 and 9) ----
 # TDDTEST15 FIX: the old circle -> line added to the ends as point lists (NaN)
@@ -744,6 +754,12 @@ mutant bug "groups are flattened" src/doc-xml.sh \
     's/(node\.is_none() || Some(top) != node\.and_then(|node| node\.parent))/true/'
 mutant bug "a drawn node gets no line of its own" src/doc-xml.sh \
     's/^            \${!xml}\.push_str(\&lead);$/            if node.src.is_some() { ${!xml}.push_str(\&lead); }/'
+mutant bug "a new group closes before what it holds" src/doc-xml.sh \
+    's/node\.tag != "text" \&\& \${!doc}\.nodes\.get(i + 1).*$/node.tag != "text"/' "clipboard"
+mutant bug "what a new group holds isn't indented" src/doc-xml.sh \
+    's/format!("{}    ", \${v}leads\[parent\])/${v}leads[parent].clone()/' "clipboard"
+mutant bug "a new group ends on its last shape's line" src/doc-xml.sh \
+    '/                None if closing\.tag != "text" => /d' "clipboard"
 mutant bug "an empty <svg/> isn't opened up for new nodes" src/doc-xml.sh \
     's/    let \${v}reopened = .*;/    let ${v}reopened = false;/'
 mutant bug "the end of the file is dropped" src/doc-xml.sh \
@@ -805,7 +821,7 @@ mutant bug "a rect edits a line" src/rect-select.sh \
 mutant bug "a rect with nodes selected selects anyway" src/rect-select.sh \
     's/= if \${!selection}\.ids\.is_empty() {/= if true {/'
 mutant bug "the hints don't say a drag selects" src/hud-hints.sh \
-    "s/drag: move a shape or select what's inside, //"
+    "s/drag: move a shape, resize a rect by its corner or select what's inside, //"
 mutant bug "a node's attributes are dropped at load" src/svg-load.sh \
     's/^                    Ok(attr) => attrs\.push((/                    Ok(attr) if attr.key.as_ref() == b"id" => {}\n                    Ok(attr) => attrs.push((/'
 
@@ -830,7 +846,49 @@ mutant bug "a drag moves the whole way again each frame" src/move-delta.sh \
 mutant bug "a drag moves by fractions" src/move-delta.sh \
     's/let \${v}total = (\${!pos} - \${!from})\.round() + Vec2::ZERO;/let ${v}total = ${!pos} - ${!from};/'
 mutant bug "a press that will move shows the rect select first" src/rect-select-shows.sh \
-    's/ \&\& \${!grab}\.is_none();/;/'
+    's/ \&\& \${!grab}\.is_none()//'
+mutant bug "a press that will resize shows the rect select first" src/rect-select-shows.sh \
+    's/ \&\& \${!resize}\.is_none();/;/'
+
+# ---- pins (CT/58, step 35a) ----
+mutant bug "a pin hangs from the click" src/add-pin.sh \
+    's| - Vec2::splat(PIN_SIZE / 2\.0))|)|'
+mutant bug "a pin leaves a rect's first corner waiting" src/add-pin.sh \
+    '/    \${!from} = None;/d'
+mutant bug "the hints don't say a click places a pin" src/hud-hints.sh \
+    's/click: place a pin, //' "page_hud"
+
+# ---- resizing a rect by its corner (TDDTEST56 FTR) ----
+mutant bug "the hints don't say a corner resizes" src/hud-hints.sh \
+    '/        _ if \${!corner} => /d' "page_hud"
+mutant bug "a corner's reach ignores the zoom" src/resize-start.sh \
+    's|CORNER_PX / \${!zoom};|CORNER_PX;|'
+mutant bug "a small rect is all corners" src/resize-start.sh \
+    's|reach\.min(bounds\.[wh] / 3\.0)|reach|g'
+mutant bug "a corner isn't grabbed from outside" src/resize-start.sh \
+    's|>= -reach / 2\.0|>= 0.0|'
+mutant bug "a selected rect's corner isn't first" src/resize-start.sh \
+    's/let rank = (unselected, /let rank = (true, /'
+mutant bug "the first corner in reach wins, not the nearest" src/resize-start.sh \
+    's/vec2(across, down)\.length());/0.0);/'
+mutant bug "a corner takes a press on another shape" src/resize-start.sh \
+    's/ \&\& !(\${v}on_other \&\& unselected)//'
+mutant bug "a rect sized in percent is resized" src/resize-start.sh \
+    "s/value\.contains('%')/false/"
+mutant bug "a resize moves the opposite corner" src/resize.sh \
+    's/(at + moved, at + size)/(at + moved, at + size + moved)/'
+mutant bug "a corner dragged past the other gives a negative size" src/resize.sh \
+    's/(far - near)\.abs()\.max(1\.0)/(far - near)/'
+mutant bug "a resize grows from the size it has now" src/resize.sh \
+    's/let start = \*\${!resize}\.start\.get_or_insert(\${v}now);/${!resize}.start = Some(${v}now); let start = ${v}now;/'
+mutant bug "a resize can't be undone" src/resize.sh \
+    '/\.undo\.push(/d'
+mutant bug "a resized rect isn't selected" src/resize.sh \
+    '/\${!selection} = Selection { ids: /d'
+mutant bug "a corner resizes one of several selected" src/resize-start.sh \
+    's/ids\.len() > 1;/ids.len() > 99;/'
+mutant bug "a resize doesn't write a missing x" src/resize.sh \
+    's/None => attrs\.push((name\.to_string(), text)),/None => {}/'
 
 # ---- <g> groups ----
 mutant bug "a right-click outside any group selects the clicked node" src/select-group.sh \
@@ -901,10 +959,18 @@ mutant bug "a pasted group loses what it held" src/paste.sh \
     's/Node { parent: node\.parent\.map(|parent| parent + \${v}base), src: None,/Node { parent: None, src: None,/'
 mutant bug "a pasted node keeps its clipboard source" src/paste.sh \
     's/Node { parent: node\.parent\.map(|parent| parent + \${v}base), src: None,/Node { parent: node.parent.map(|parent| parent + ${v}base),/'
-mutant bug "a copy keeps the node's group" src/selection-doc.sh \
-    's/\.map(|node| Node { parent: None, src: None, \.\.node\.clone() })/.map(|node| Node { src: None, ..node.clone() })/'
+mutant bug "a copy of part of a group takes it all" src/selection-doc.sh \
+    '/            \${v}whole\[at\] = false;/d'
+mutant bug "a copied group loses its <g>" src/selection-doc.sh \
+    's/map(|node| node\.tag == "g")/map(|_| false)/'
+mutant bug "a nested group is copied out of the one around it" src/selection-doc.sh \
+    's/unit = if \${v}whole\[at\] { at } else { unit };/unit = if ${v}whole[at] \&\& unit == id { at } else { unit };/'
+mutant bug "a copy isn't in selection order" src/selection-doc.sh \
+    '/    \${v}units\.sort_unstable();/d'
+mutant bug "a copied group's shapes lose their place in it" src/selection-doc.sh \
+    's/up - unit + base/base/'
 mutant bug "a copy keeps the page's source" src/selection-doc.sh \
-    's/\.map(|node| Node { parent: None, src: None, \.\.node\.clone() })/.map(|node| Node { parent: None, ..node.clone() })/'
+    's/Node { parent: None, src: None, \.\.\${!doc}/Node { parent: None, ..${!doc}/'
 # TDDTEST30 FTR: cut deletes (and the missing delete-selection above)
 mutant bug "Ctrl-X does nothing" src/ctrl-keys.sh \
     '/                KeyCode::X => \${!action} = Some(CtrlAction::Cut),/d'

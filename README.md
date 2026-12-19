@@ -48,9 +48,10 @@ With no editor set, gram uses `gedit --wait`: save and close the tab to apply an
 |---|---|
 | click a file in the tree | open it |
 | click a folder in the tree | fold or unfold it |
-| **edit** button (the open file's row) | open the page's own file in the editor; gram reloads it on each save |
+| **edit** button (the open file's row) | open the page's own file in the editor; gram reloads it on each save, or keeps the drawing and says why if the file isn't valid |
 | click a node | select it, or deselect it if it's selected; the last one selected (green) is the one Enter edits |
 | drag on the canvas | select every shape inside the rect; with nodes selected already, deselect them |
+| drag a rect's corner | resize the rect; the opposite corner stays. With several shapes selected, the drag moves them instead |
 | click empty space | deselect all |
 | right-click a node | select every shape in its `<g>` group; right-click again for the group around that one. Enter then edits the clicked node and moves the rest of the group with it |
 | **Enter** | edit the green node in the editor; the change carries over to the other selected nodes |
@@ -62,11 +63,11 @@ With no editor set, gram uses `gedit --wait`: save and close the tab to apply an
 | **Ctrl-A** | select every shape on the page |
 | **Ctrl-S** | save the page over its file (`*` in the tree means unsaved); untouched parts of the file stay byte for byte |
 | **Ctrl-Shift-C** | copy the whole page's SVG to the clipboard |
-| **Ctrl-C** | copy the selection to the clipboard, as an SVG of its own |
+| **Ctrl-C** | copy the selection to the clipboard, as an SVG of its own; a `<g>` group with all its shapes selected stays a group |
 | **Ctrl-X** | cut the selection: copy it, then take it off the page |
 | **Ctrl-V** | paste the clipboard's SVG, the green node's copy at the mouse and the rest around it, selected |
 | **Backspace** or **Delete** | take the selection off the page, leaving the clipboard as it was |
-| **0**–**9** | pick the mode: 0 selects. Two clicks, or a drag, draw: 1 a line, 2 an arrow, 3 a rect, 4 a rounded rect, 8 a fork/join bar. One click places: 5 a decision node, 6 an initial node, 7 a final node, 9 a text (it opens in your editor with the cursor on the `?`, in editors that take one) |
+| **0**–**9** | pick the mode: 0 selects. Two clicks, or a drag, draw: 1 a line, 2 an arrow, 4 a rounded rect, 8 a fork/join bar. 3: a drag draws a rect, and a click places a small square pin. One click places: 5 a decision node, 6 an initial node, 7 a final node, 9 a text (it opens in your editor with the cursor on the `?`, in editors that take one) |
 | wheel | zoom about the cursor (over the tree: scroll it) |
 | middle-drag, or Space + drag | pan |
 | **F** or **Home** | fit the page to the window |

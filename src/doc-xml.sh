@@ -13,8 +13,9 @@
 # written, and one whose text hasn't changed its end tag and text, so an
 # untouched file comes out byte for byte. A changed node is written fresh,
 # its attributes in order (as node-xml.sh does); a node gram made goes on its
-# own line, indented like the sibling before it. A Doc with no head gets a
-# plain <svg> with its root attributes.
+# own line, indented like the sibling before it, or one step in from a new
+# <g> that holds it. A Doc with no head gets a plain <svg> with its root
+# attributes.
 
 v=$1
 # maps
@@ -47,6 +48,8 @@ cat << EOF
     // the nodes in order, each container closed once its children are out
     // (the pass after the last node closes the ones still open)
     let mut ${v}open: Vec<usize> = vec![];
+    // the raw text written before each node
+    let mut ${v}leads: Vec<String> = vec![];
     for i in 0..=${!doc}.nodes.len() {
         let node = ${!doc}.nodes.get(i);
         while let Some(&top) = ${v}open.last()
@@ -61,6 +64,8 @@ cat << EOF
                     let ws = &src.end[..src.end.rfind("</").unwrap_or(0)];
                     format!("{}</{}>", ws, closing.tag)
                 }
+                // a new <g>: its end tag on its own line, under its start tag
+                None if closing.tag != "text" => format!("{}</{}>", ${v}leads[top], closing.tag),
                 _ => format!("{}</{}>", closing.text, closing.tag),
             };
             ${!xml}.push_str(&end);
@@ -69,20 +74,29 @@ cat << EOF
         if let Some(node) = node {
             let lead = match node.src.as_ref() {
                 Some(src) => src.lead.clone(),
-                // a new node: the whitespace before the sibling before it
+                // a new node: the whitespace before the sibling before it,
+                // else a step in from the new <g> around it
                 None => ${!doc}.nodes[..i]
                     .iter()
                     .rev()
                     .filter(|sibling| sibling.parent == node.parent)
                     .find_map(|sibling| sibling.src.as_ref().map(|src| src.lead.clone()))
                     .filter(|lead| !lead.is_empty() && lead.trim().is_empty())
+                    .or_else(|| {
+                        node.parent
+                            .filter(|parent| ${!doc}.nodes[*parent].src.is_none())
+                            .map(|parent| format!("{}    ", ${v}leads[parent]))
+                    })
                     .unwrap_or_else(|| "\n".to_string()),
             };
             ${!xml}.push_str(&lead);
+            ${v}leads.push(lead);
             // <a/>, or a node with an end tag (children or text)
             let empty = match node.src.as_ref() {
                 Some(src) => src.empty,
-                None => node.tag != "text",
+                None => {
+                    node.tag != "text" && ${!doc}.nodes.get(i + 1).is_none_or(|next| next.parent != Some(i))
+                }
             };
             // the start tag, as written if unchanged
             if let Some(src) = node.src.as_ref()

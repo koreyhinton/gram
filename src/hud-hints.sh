@@ -8,18 +8,20 @@
 #   input:   Undo       bool, whether the page has a change to undo
 #   input:   Dirty      bool, whether the page has unsaved changes
 #   input:   Editing    bool, whether an edit is open in the editor
+#   input:   Corner     bool, whether a drag from here resizes a rect
+#                       (resize-start.sh)
 #   output:  Hints      String (declared here)
 #
-# With nothing selected: how to pan, zoom, fit, select, move a shape or select
-# with a drag, select a group and paste.
+# Over a rect's corner: that a drag resizes it. With nothing selected: how to
+# pan, zoom, fit, select, move a shape, resize a rect or select with a drag, select a group and paste.
 # With a selection: that Enter edits the node being edited (the last one
 # selected, named by its tag), that the arrow keys (20 with Shift) and a drag
 # move the selection, that Ctrl-C and Ctrl-X copy and cut it and Backspace
 # deletes it, that a second click deselects a node, and that Esc or a click on empty space deselects
 # all. With a group selected: that Enter moves the group and a right-click
-# goes to the group above. In a two-click mode (1 line, 2 arrow, 3 rect, 4
-# rounded rect, 8 fork/join bar): that two clicks or a drag draw one;
-# in a one-click mode (5 decision, 6 initial, 7 final node, 9 text): that a
+# goes to the group above. In rect mode (3): that a click places a pin
+# and a drag draws a rect. In a two-click mode (1 line, 2 arrow, 4 rounded
+# rect, 8 fork/join bar): that two clicks or a drag draw one; in a one-click mode (5 decision, 6 initial, 7 final node, 9 text): that a
 # click places one; either way, how to get back to select mode. With
 # something to undo, they end with ", Ctrl-Z: undo", and with unsaved
 # changes, ", Ctrl-S: save". While an edit is open in
@@ -27,7 +29,7 @@
 
 v=$1
 # maps
-. ${NSMAP}/bind ${v} Doc Selection Mode Undo Dirty Editing Hints
+. ${NSMAP}/bind ${v} Doc Selection Mode Undo Dirty Editing Corner Hints
 
 cat << EOF
 
@@ -39,12 +41,16 @@ cat << EOF
         .map(|node| node.tag.as_str());
     let ${!hints} = match (${v}editing_tag, ${!selection}.group) {
         _ if ${!editing} => "finish the edit in your editor, or Esc twice: drop it".to_string(),
-        _ if [1, 2, 3, 4, 8].contains(&${!mode}) => format!(
+        _ if ${!corner} => "drag: resize the rect by this corner".to_string(),
+        _ if ${!mode} == 3 => {
+            "click: place a pin, drag: draw a rect, 0: select mode, wheel: zoom, middle-drag or space+drag: pan, F: fit"
+                .to_string()
+        }
+        _ if [1, 2, 4, 8].contains(&${!mode}) => format!(
             "click twice or drag: draw {}, Esc: drop the first click, 0: select mode, wheel: zoom, middle-drag or space+drag: pan, F: fit",
             match ${!mode} {
                 1 => "a line",
                 2 => "an arrow",
-                3 => "a rect",
                 4 => "a rounded rect",
                 _ => "a fork/join bar",
             }
@@ -67,7 +73,7 @@ cat << EOF
             tag
         ),
         (None, _) => {
-            "click: select, drag: move a shape or select what's inside, right-click: its group, Ctrl-V: paste, wheel: zoom, middle-drag or space+drag: pan, F: fit"
+            "click: select, drag: move a shape, resize a rect by its corner or select what's inside, right-click: its group, Ctrl-V: paste, wheel: zoom, middle-drag or space+drag: pan, F: fit"
                 .to_string()
         }
     };

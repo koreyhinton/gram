@@ -95,6 +95,9 @@ export ${v}drel_Press=press
 export ${v}drel_From=from
 export ${v}drel_Pos=mouse
 export ${v}drel_End=end
+export ${v}pin_Press=press
+export ${v}pin_From=from
+export ${v}pin_Nodes=doc.nodes
 # the mouse in screen pixels, onto the page (gh-21)
 export ${v}world_Canvas=canvas
 export ${v}world_Mouse=screen
@@ -437,11 +440,11 @@ fn a_diagonal_arrow_gets_the_same_head() {
 }
 
 #[test]
-fn rect_mode_two_clicks_create_a_rect() {
+fn rounded_rect_mode_two_clicks_create_a_rect() {
     let svg_text = r#"<svg></svg>"#;
     ` ./svg-load.sh ${v}load_ `
     let mut from: Option<Vec2> = None;
-    let (width, radius) = ("1", "0");
+    let (width, radius) = ("1", "10");
 
     let pos = vec2(10.0, 20.0);
     ` ./add-rect.sh ${v}rect_ `
@@ -453,7 +456,7 @@ fn rect_mode_two_clicks_create_a_rect() {
     ` ./node-xml.sh ${v}xml_ `
     assert_eq!(
         xml,
-        r#"<rect rx="0" ry="0" x="10" y="20" width="100" height="51" stroke="black" fill="transparent" stroke-width="1"/>"#
+        r#"<rect rx="10" ry="10" x="10" y="20" width="100" height="51" stroke="black" fill="transparent" stroke-width="1"/>"#
     );
 }
 
@@ -715,6 +718,53 @@ fn a_drag_in_rect_mode_draws_the_whole_rect() {
     assert_eq!(doc.nodes.len(), 1);
     let box_attrs: Vec<&str> = doc.nodes[0].attrs[2..6].iter().map(|(_, value)| value.as_str()).collect();
     assert_eq!(box_attrs, vec!["20", "10", "30", "30"]);
+}
+
+// ---- a click in rect mode places a pin (CT/58, step 35a) ----
+
+// a press in rect mode at pos, moved to mouse and let go there, as main.sh
+// plays it
+fn rect_mode_press(pos: Vec2, mouse: Vec2, zoom: f32) -> Doc {
+    let mut doc = Doc::default();
+    let mut from: Option<Vec2> = None;
+    let radius = "0";
+    ` ./add-rect.sh ${v}rect_ `
+    let mut press = RectSelect { from: pos, drag: false };
+    ` ./rect-select-move.sh ${v}rsmove_ `
+    ` ./draw-release.sh ${v}drel_ `
+    if let Some(pos) = end {
+        ` ./add-rect.sh ${v}rect_ `
+    } else {
+        ` ./add-pin.sh ${v}pin_ `
+    }
+    // no first corner waits for another click
+    assert_eq!(from, None);
+    doc
+}
+
+#[test]
+fn a_click_in_rect_mode_places_a_pin_around_it() {
+    let doc = rect_mode_press(vec2(100.0, 50.4), vec2(100.0, 50.4), 1.0);
+    assert_eq!(doc.nodes.len(), 1);
+    let id = 0;
+    ` ./node-xml.sh ${v}xml_ `
+    assert_eq!(
+        xml,
+        r#"<rect rx="0" ry="0" x="93" y="43" width="15" height="15" stroke="black" fill="transparent" stroke-width="1"/>"#
+    );
+}
+
+#[test]
+fn a_shaky_click_is_still_a_pin_and_a_drag_a_rect() {
+    let sides = |doc: &Doc| doc.nodes[0].attrs[2..6].iter().map(|(_, value)| value.clone()).collect::<Vec<String>>();
+    // 2 across and 1 down, under DRAG_PX: where it was pressed
+    let doc = rect_mode_press(vec2(100.0, 50.0), vec2(102.0, 51.0), 1.0);
+    assert_eq!(sides(&doc), vec!["93", "43", "15", "15"]);
+    // the same on the page but zoomed in, so further on the screen
+    let doc = rect_mode_press(vec2(100.0, 50.0), vec2(102.0, 51.0), 4.0);
+    assert_eq!(sides(&doc), vec!["100", "50", "2", "1"]);
+    let doc = rect_mode_press(vec2(100.0, 50.0), vec2(130.0, 90.0), 1.0);
+    assert_eq!(sides(&doc), vec!["100", "50", "30", "40"]);
 }
 
 #[test]

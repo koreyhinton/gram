@@ -104,6 +104,22 @@ export ${v}mstart_Moving=grab_moves
 # the rect select shows for a press that won't move (rect-select-shows)
 export ${v}shows_Mode=ws.mode
 export ${v}shows_Grab=page.grab
+export ${v}shows_Resize=page.resizing
+# a drag on a rect's corner resizes it (CT/50)
+export ${v}rstart_Doc=page.doc
+export ${v}rstart_Pos=world
+export ${v}rstart_Zoom=page.canvas.zoom
+export ${v}rstart_Hit=hit
+export ${v}rstart_Selection=page.selection
+export ${v}rstart_Resize=corner
+export ${v}resize_Resize=resizing
+export ${v}resize_From=press.from
+export ${v}resize_Pos=mouse_world
+export ${v}resize_History=page.history
+export ${v}resize_Doc=page.doc
+export ${v}resize_Selection=page.selection
+export ${v}resize_Nums=nums
+export ${v}resize_Resized=resized
 export ${v}shows_Shows=shows_rect
 export ${v}mdelta_From=press.from
 export ${v}mdelta_Pos=mouse_world
@@ -170,6 +186,15 @@ export ${v}nudge_Nums=nums
 # undo: a snapshot before each change, and Ctrl-Z / Ctrl-Y / Ctrl-A
 export ${v}push_History=page.history
 export ${v}push_Doc=page.doc
+# a file edit's save: the page again from its file
+export ${v}reload_Page=page
+export ${v}reload_Doc=doc
+export ${v}reload_Index=index
+export ${v}reload_Error=file_error
+export ${v}reload_Before=replaced
+export ${v}reload_Refused=refused
+export ${v}fpush_History=page.history
+export ${v}fpush_Doc=replaced
 export ${v}step_History=page.history
 export ${v}step_Doc=page.doc
 export ${v}step_Saved=page.saved
@@ -215,6 +240,10 @@ export ${v}drel_Press=press
 export ${v}drel_From=page.draw_from
 export ${v}drel_Pos=mouse_world
 export ${v}drel_End=draw_end
+# a click in rect mode places a pin (CT/58)
+export ${v}pin_Press=pin_press
+export ${v}pin_From=page.draw_from
+export ${v}pin_Nodes=page.doc.nodes
 export ${v}ctrl_Presses=presses
 export ${v}ctrl_Ctrl=ctrl
 export ${v}ctrl_Shift=shift
@@ -258,6 +287,7 @@ export ${v}hints_Mode=ws.mode
 export ${v}hints_Undo=can_undo
 export ${v}hints_Dirty=page.dirty
 export ${v}hints_Editing=editing
+export ${v}hints_Corner=over_corner
 export ${v}hints_Hints=hints
 
 export ${v}tree_Entries=ws.entries
@@ -388,6 +418,7 @@ cat << EOF
         let input_subscriber = macroquad::input::utils::register_input_subscriber();
         let mut key_events = KeyEvents::default();
         let mut lost_releases: Vec<KeyCode> = vec![];
+        let mut shown_cursor = miniquad::CursorIcon::Default;
 
         loop {
             // this frame's presses of the keys that start or restart an
@@ -442,6 +473,7 @@ cat << EOF
                             rect_select: None,
                             grab: None,
                             moving: None,
+                            resizing: None,
                             history: History::default(),
                         });
                         ws.open = Some(ws.pages.len() - 1);
@@ -454,10 +486,12 @@ cat << EOF
             let mut edited: Option<String> = None;
             // a file edit saw a save: reload the page
             let mut reload = false;
+            // a file edit's editor exited (and didn't just hand the file off)
+            let mut finished = false;
             let mut done = false;
             if let Some(job) = ws.edit.as_mut() {
                 ` ./editor-poll.sh ${v}poll_ `
-                if let Some(reason) = failed {
+                if let Some(reason) = failed.clone() {
                     job.error = Some(reason);
                 }
                 // a node edit: its file when the editor exits, or, if the
@@ -482,7 +516,11 @@ cat << EOF
                     reload = changed;
                     // stop with the editor, unless it handed the file off and
                     // returned at once; then keep watching until Esc
-                    done = exited && job.error.is_none() && (job.waits || get_time() - job.started > HANDOFF_SECS);
+                    finished = exited && (job.waits || get_time() - job.started > HANDOFF_SECS);
+                    // a new save is judged afresh
+                    if reload && failed.is_none() {
+                        job.error = None;
+                    }
                 }
             }
 
@@ -532,7 +570,8 @@ cat << EOF
                 }
             }
 
-            // a file edit saved: the page again, from disk, as it now is
+            // a file edit saved: the page again, from disk, as it now is. One
+            // that doesn't parse leaves the drawing as it was and says why
             if reload && let Some(job_page) = ws.edit.as_ref().map(|job| job.page) {
                 let page = &mut ws.pages[job_page];
                 let (svg_text, read_error) = match std::fs::read_to_string(&page.path) {
@@ -545,18 +584,23 @@ cat << EOF
                 ` ./mouse-rects.sh ${v}rects_ `
                 ` ./spatial-index.sh ${v}index_ `
 
+                let file_error = read_error.or(load_error);
+
+                ` ./page-reload.sh ${v}reload_ `
+
                 // the page from before the reload can be undone back to
-                if doc != page.doc {
-                    ` ./history-push.sh ${v}push_ `
+                if let Some(replaced) = replaced {
+                    ` ./history-push.sh ${v}fpush_ `
                 }
-                page.saved = doc.clone();
-                page.doc = doc;
-                page.index = index;
-                page.error = read_error.or(load_error);
-                page.selection = Selection::default();
-                page.draw_from = None;
-                page.rect_select = None;
-                page.dirty = false;
+                if let Some(reason) = refused
+                    && let Some(job) = ws.edit.as_mut()
+                {
+                    job.error = Some(format!("not reloaded: {}", reason));
+                }
+            }
+            // a file edit ends with its editor, unless there's an error to show
+            if finished && ws.edit.as_ref().is_some_and(|job| job.error.is_none()) {
+                done = true;
             }
             if done {
                 ws.edit = None;
@@ -654,7 +698,7 @@ cat << EOF
                         ` ./selection-doc.sh ${v}sdoc_ `
                         ` ./doc-xml.sh ${v}cxml_ `
 
-                        let count = clip_doc.nodes.len();
+                        let count = page.selection.ids.len();
                         copy_pending = Some((clip_xml, format!("{} node{}", count, if count == 1 { "" } else { "s" })));
                         if ctrl_action == Some(CtrlAction::Cut) {
                             ` ./history-push.sh ${v}push_ `
@@ -777,9 +821,9 @@ cat << EOF
                 page.dirty = page.doc != page.saved;
             }
 
-            // R: a refused node edit goes back to the editor, as it was left
+            // R: a refused edit goes back to the editor, as it was left
             let reopen = presses.contains(&KeyCode::R)
-                && ws.edit.as_ref().is_some_and(|job| job.kind == EditKind::Node && job.child.is_none() && job.error.is_some());
+                && ws.edit.as_ref().is_some_and(|job| job.child.is_none() && job.error.is_some());
             if reopen && let Some(job) = ws.edit.as_mut() {
                 let path = job.path.clone();
 
@@ -939,7 +983,7 @@ cat << EOF
                 // a press starts a click or a rect select; in a drawing mode
                 // it starts or ends a shape (1 line, 2 arrow,
                 // 3 rect, 4 rounded rect, 8 fork/join bar: two clicks, or a
-                // drag) or places one (5 decision, 6 initial, 7 final node,
+                // drag; in rect mode a click is a pin) or places one (5 decision, 6 initial, 7 final node,
                 // 9 text)
                 let two_clicks = [1, 2, 3, 4, 8].contains(&ws.mode);
                 let one_click = [5, 6, 7, 9].contains(&ws.mode);
@@ -947,6 +991,8 @@ cat << EOF
                 // where a shape is drawn to this frame: a click, or the end of
                 // a drag that started one
                 let mut draw_at: Option<Vec2> = None;
+                // a click in rect mode, let go: a pin there
+                let mut pin_at: Option<RectSelect> = None;
                 if canvas_click && page.error.is_none() && (two_clicks || one_click) {
                     draw_at = Some(mouse_world);
                     // a shape's first press may become a drag that draws it whole
@@ -964,7 +1010,11 @@ cat << EOF
                     ` ./hit-test.sh ${v}hit_ `
                     ` ./move-start.sh ${v}mstart_ `
 
-                    page.grab = grab_moves.then_some(grab);
+                    ` ./resize-start.sh ${v}rstart_ `
+
+                    // a rect's corner resizes it instead
+                    page.resizing = corner;
+                    page.grab = (grab_moves && corner.is_none()).then_some(grab);
                 }
                 // while the button is down, moving far enough makes it a drag
                 if editing {
@@ -1005,6 +1055,23 @@ cat << EOF
                         page.dirty = page.doc != page.saved;
                     }
                 }
+                // a drag on a rect's corner resizes the rect
+                if let Some(press) = page.rect_select
+                    && press.drag
+                    && let Some(resizing) = page.resizing.as_mut()
+                {
+                    ` ./attr-nums.sh ${v}pnums_ `
+                    ` ./resize.sh ${v}resize_ `
+
+                    if resized {
+                        ` ./attr-nums.sh ${v}pnums_ `
+                        ` ./mouse-rects.sh ${v}prects_ `
+                        ` ./spatial-index.sh ${v}pindex_ `
+
+                        page.index = index;
+                        page.dirty = page.doc != page.saved;
+                    }
+                }
                 // let go: a drag selects the shapes inside its rect (or, in a
                 // two-click mode, ends the shape); a click selects or
                 // deselects the node under it
@@ -1015,8 +1082,14 @@ cat << EOF
                         ` ./draw-release.sh ${v}drel_ `
 
                         draw_at = draw_end;
-                    } else if page.moving.is_some() {
-                        // a move ends where it's let go, the selection kept
+                        // rect mode has no second click
+                        if ws.mode == 3 && !press.drag && page.draw_from.is_some() {
+                            draw_at = Some(press.from);
+                            pin_at = Some(press);
+                        }
+                    } else if page.moving.is_some() || (press.drag && page.resizing.is_some()) {
+                        // a move or a resize ends where it's let go, the
+                        // selection kept
                     } else if press.drag {
                         ` ./rect-select.sh ${v}rsel_ `
                     } else {
@@ -1030,6 +1103,7 @@ cat << EOF
                 // editor): the next arrow press or drag is its own change
                 if page.rect_select.is_none() {
                     page.grab = None;
+                    page.resizing = None;
                 }
                 if page.rect_select.is_none() && page.moving.take().is_some() {
                     page.history.nudge = None;
@@ -1049,6 +1123,9 @@ cat << EOF
                         }
                         2 => {
                             ` ./add-arrow.sh ${v}arrow_ `
+                        }
+                        3 if let Some(pin_press) = pin_at => {
+                            ` ./add-pin.sh ${v}pin_ `
                         }
                         3 | 4 => {
                             ` ./add-rect.sh ${v}rect_ `
@@ -1083,6 +1160,7 @@ cat << EOF
             // ---- draw: from here on the frame only reads the model ----
             clear_background(CANVAS_BG);
 
+            let mut cursor = miniquad::CursorIcon::Default;
             if let Some(i) = ws.open {
                 let page = &ws.pages[i];
                 let ${v}err_Title = page
@@ -1133,6 +1211,29 @@ cat << EOF
                     ` ./draw-rect-select.sh ${v}rsdraw_ `
                 }
 
+                // the corner being dragged, or the one a drag would resize by:
+                // the mouse cursor and the hints say so
+                let mut corner_now = page.resizing;
+                if ws.mode == 0
+                    && !editing
+                    && page.error.is_none()
+                    && page.rect_select.is_none()
+                    && mouse_position().0 >= TREE_W
+                {
+                    let world = mouse_world;
+
+                    ` ./hit-test.sh ${v}hit_ `
+                    ` ./resize-start.sh ${v}rstart_ `
+
+                    corner_now = corner;
+                }
+                let over_corner = corner_now.is_some();
+                cursor = match corner_now {
+                    Some(corner) if corner.left == corner.top => miniquad::CursorIcon::NWSEResize,
+                    Some(_) => miniquad::CursorIcon::NESWResize,
+                    None => miniquad::CursorIcon::Default,
+                };
+
                 // screen space
                 set_default_camera();
 
@@ -1178,13 +1279,13 @@ cat << EOF
             if let Some(job) = ws.edit.as_ref() {
                 let tag = job.before.as_ref().map(|node| node.tag.clone()).unwrap_or_default();
                 message = match (job.kind, job.child.is_some(), job.error.as_ref()) {
-                    (_, _, Some(err)) if job.kind == EditKind::Node => {
-                        format!("{}  -  R: edit again, Esc: drop the edit", err)
-                    }
-                    (_, _, Some(err)) => format!("{}  -  Esc: close", err),
-                    _ if job.warned_at.is_some_and(|at| get_time() - at < DROP_CONFIRM_SECS) => {
+                    (_, true, _) if job.warned_at.is_some_and(|at| get_time() - at < DROP_CONFIRM_SECS) => {
                         "an edit is open in your editor: finish it there (C-x #), or press Esc again to drop it".to_string()
                     }
+                    (EditKind::Node, _, Some(err)) => format!("{}  -  R: edit again, Esc: drop the edit", err),
+                    (EditKind::File, true, Some(err)) => err.clone(),
+                    // the keys first: a parser's error can run off the window
+                    (EditKind::File, false, Some(err)) => format!("R: edit again, Esc: close  -  {}", err),
                     (EditKind::Node, false, None) if job.watching => {
                         format!(
                             "watching {} for a save  -  Esc: stop",
@@ -1240,6 +1341,10 @@ cat << EOF
 
             ` ./mode-notice.sh ${v}notice_ `
 
+            if cursor != shown_cursor {
+                miniquad::window::set_mouse_cursor(cursor);
+                shown_cursor = cursor;
+            }
             next_frame().await
         }
     }
