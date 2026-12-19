@@ -242,6 +242,7 @@ fn page(path: &str, dirty: bool, error: Option<&str>) -> Page {
         rect_select: None,
         grab: None,
         moving: None,
+        resizing: None,
         history: History::default(),
         saved: Doc::default(),
     }

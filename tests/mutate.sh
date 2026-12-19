@@ -177,7 +177,7 @@ tests_for() {
         src/canvas-press.sh | src/draw-release.sh) echo draw ;;
         src/mouse-world.sh) echo draw select ;;
         src/arrow-delta.sh | src/map.sh | src/move-delta.sh | src/move-start.sh | src/rect-select-move.sh | \
-            src/rect-select-shows.sh | src/rect-select.sh) echo select ;;
+            src/rect-select-shows.sh | src/rect-select.sh | src/resize-start.sh | src/resize.sh) echo select ;;
         src/attr-nums.sh) echo svg_load ;;
         src/history-push.sh | src/history-step.sh | src/select-all.sh) echo undo ;;
         src/page-error.sh | src/page-reload.sh | src/tree-click.sh | src/tree-draw.sh | src/tree-scan.sh | \
@@ -204,7 +204,7 @@ for snippet in svg-load spatial-index canvas-update canvas-fit draw-grid draw-pa
     node-edit-check add-node add-text arrow-delta nudge doc-xml page-save copy-ready attr-nums \
     rect-select-move rect-select draw-rect-select selection-doc paste-at paste delete-selection \
     editor-cursor draw-release editor-waits mouse-world canvas-press move-start move-delta \
-    rect-select-shows page-reload; do
+    rect-select-shows page-reload resize-start resize; do
     mutant missing "${snippet}.sh not written" "src/${snippet}.sh" '/^cat << EOF$/,/^EOF$/d'
 done
 
@@ -821,7 +821,7 @@ mutant bug "a rect edits a line" src/rect-select.sh \
 mutant bug "a rect with nodes selected selects anyway" src/rect-select.sh \
     's/= if \${!selection}\.ids\.is_empty() {/= if true {/'
 mutant bug "the hints don't say a drag selects" src/hud-hints.sh \
-    "s/drag: move a shape or select what's inside, //"
+    "s/drag: move a shape, resize a rect by its corner or select what's inside, //"
 mutant bug "a node's attributes are dropped at load" src/svg-load.sh \
     's/^                    Ok(attr) => attrs\.push((/                    Ok(attr) if attr.key.as_ref() == b"id" => {}\n                    Ok(attr) => attrs.push((/'
 
@@ -846,7 +846,41 @@ mutant bug "a drag moves the whole way again each frame" src/move-delta.sh \
 mutant bug "a drag moves by fractions" src/move-delta.sh \
     's/let \${v}total = (\${!pos} - \${!from})\.round() + Vec2::ZERO;/let ${v}total = ${!pos} - ${!from};/'
 mutant bug "a press that will move shows the rect select first" src/rect-select-shows.sh \
-    's/ \&\& \${!grab}\.is_none();/;/'
+    's/ \&\& \${!grab}\.is_none()//'
+mutant bug "a press that will resize shows the rect select first" src/rect-select-shows.sh \
+    's/ \&\& \${!resize}\.is_none();/;/'
+
+# ---- resizing a rect by its corner (TDDTEST56 FTR) ----
+mutant bug "the hints don't say a corner resizes" src/hud-hints.sh \
+    '/        _ if \${!corner} => /d' "page_hud"
+mutant bug "a corner's reach ignores the zoom" src/resize-start.sh \
+    's|CORNER_PX / \${!zoom};|CORNER_PX;|'
+mutant bug "a small rect is all corners" src/resize-start.sh \
+    's|reach\.min(bounds\.[wh] / 3\.0)|reach|g'
+mutant bug "a corner isn't grabbed from outside" src/resize-start.sh \
+    's|>= -reach / 2\.0|>= 0.0|'
+mutant bug "a selected rect's corner isn't first" src/resize-start.sh \
+    's/let rank = (unselected, /let rank = (true, /'
+mutant bug "the first corner in reach wins, not the nearest" src/resize-start.sh \
+    's/vec2(across, down)\.length());/0.0);/'
+mutant bug "a corner takes a press on another shape" src/resize-start.sh \
+    's/ \&\& !(\${v}on_other \&\& unselected)//'
+mutant bug "a rect sized in percent is resized" src/resize-start.sh \
+    "s/value\.contains('%')/false/"
+mutant bug "a resize moves the opposite corner" src/resize.sh \
+    's/(at + moved, at + size)/(at + moved, at + size + moved)/'
+mutant bug "a corner dragged past the other gives a negative size" src/resize.sh \
+    's/(far - near)\.abs()\.max(1\.0)/(far - near)/'
+mutant bug "a resize grows from the size it has now" src/resize.sh \
+    's/let start = \*\${!resize}\.start\.get_or_insert(\${v}now);/${!resize}.start = Some(${v}now); let start = ${v}now;/'
+mutant bug "a resize can't be undone" src/resize.sh \
+    '/\.undo\.push(/d'
+mutant bug "a resized rect isn't selected" src/resize.sh \
+    '/\${!selection} = Selection { ids: /d'
+mutant bug "a corner resizes one of several selected" src/resize-start.sh \
+    's/ids\.len() > 1;/ids.len() > 99;/'
+mutant bug "a resize doesn't write a missing x" src/resize.sh \
+    's/None => attrs\.push((name\.to_string(), text)),/None => {}/'
 
 # ---- <g> groups ----
 mutant bug "a right-click outside any group selects the clicked node" src/select-group.sh \

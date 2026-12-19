@@ -38,6 +38,11 @@
 #   rect-select-shows.sh  binds Mode, Grab and Shows: the rect a drag
 #       selects with shows in mode 0 for a press that won't move (Grab, the
 #       selection move-start.sh gave at the press, is None).
+#   resize-start.sh  binds Doc, Pos, Zoom, Hit, Selection and Resize: the
+#       rect whose corner is pressed, in select mode (CT/50), before a move
+#       is considered.
+#   resize.sh      binds Resize, From, Pos, History, Doc, Selection, Nums and
+#       Resized: that corner follows the mouse, the opposite one stays.
 #   move-delta.sh  binds From, Pos, Moved and Delta: the selection follows
 #       the mouse from the press by whole world units.
 
@@ -172,6 +177,22 @@ export ${v}gstart_Selection=grab
 export ${v}gstart_Moving=grab_moves
 export ${v}shows_Mode=0u8
 export ${v}shows_Grab=press_grab
+export ${v}shows_Resize=press_corner
+# a drag on a rect's corner (CT/50, act.svg@3232039)
+export ${v}rstart_Doc=doc
+export ${v}rstart_Pos=pos
+export ${v}rstart_Zoom=zoom
+export ${v}rstart_Hit=hit
+export ${v}rstart_Selection=selection
+export ${v}rstart_Resize=corner
+export ${v}resize_Resize=resizing
+export ${v}resize_From=from
+export ${v}resize_Pos=to
+export ${v}resize_History=history
+export ${v}resize_Doc=doc
+export ${v}resize_Selection=selection
+export ${v}resize_Nums=nums
+export ${v}resize_Resized=resized
 export ${v}shows_Shows=shows
 
 # drag <add snippet> <its namespace> <x1> <y1> <x2> <y2>: draws a shape the
@@ -201,7 +222,8 @@ DRAG
 
 # move_drag <x1> <y1> <x2> <y2>: a drag in select mode, as main.sh plays it
 # (gh-17): move-start.sh decides at the press whether a drag moves the
-# selection; a move follows the mouse there in four
+# selection, unless it's on a rect's corner, which resizes it
+# (resize-start.sh, resize.sh); a move follows the mouse there in four
 # frames (move-delta.sh, nudge.sh), one undo snapshot in all; else the
 # release selects with a rect. Needs doc, index, mut selection and mut
 # history; leaves moving, and index rebuilt.
@@ -212,9 +234,20 @@ move_drag() {
         let pos = from;
 MOVE
     ./hit-test.sh ${v}hit_
+    echo "        let zoom = 1.0f32;"
+    ./resize-start.sh ${v}rstart_
     ./move-start.sh ${v}mstart_
     cat << MOVE
-        if moving {
+        let moving = moving && corner.is_none();
+        if let Some(mut resizing) = corner {
+            for frame in 1..=4 {
+                let to = from.lerp(vec2($3, $4), frame as f32 / 4.0);
+MOVE
+    ./attr-nums.sh ${v}nums_
+    ./resize.sh ${v}resize_
+    cat << MOVE
+            }
+        } else if moving {
             history.nudge = None;
             let mut moved = Vec2::ZERO;
             for frame in 1..=4 {
@@ -1675,7 +1708,7 @@ fn a_drag_on_a_rect_around_its_labels_selects_with_a_rect() {
 
     // pressed in the rect's bottom right, clear of the labels, dragged out
     // around the arrow above
-    `move_drag 420.0 158.0 360.0 45.0`
+    `move_drag 410.0 158.0 360.0 45.0`
 
     assert!(!moving);
     assert_eq!(selection.ids, vec![1]);
@@ -1694,7 +1727,7 @@ fn a_drag_on_a_rect_around_its_labels_moves_the_selection() {
     let mut selection = Selection { ids: vec![0], group: None };
     let mut history = History::default();
 
-    `move_drag 420.0 158.0 430.0 158.0`
+    `move_drag 410.0 158.0 420.0 158.0`
 
     assert!(moving);
     assert_eq!(selection.ids, vec![0]);
@@ -1754,15 +1787,20 @@ fn a_press_that_will_move_shows_no_rect_select() {
         // on empty space: a rect select
         (vec2(100.0, 600.0), Selection::default(), true),
         // on the rect around its labels: a rect select
-        (vec2(420.0, 158.0), Selection::default(), true),
+        (vec2(410.0, 158.0), Selection::default(), true),
         // ... unless something is selected, which it will move
-        (vec2(420.0, 158.0), Selection { ids: vec![0], group: None }, false),
+        (vec2(410.0, 158.0), Selection { ids: vec![0], group: None }, false),
+        // on its corner, which it will resize by
+        (vec2(425.0, 162.0), Selection::default(), false),
     ];
     for (pos, selection, want) in cases {
         ` ./hit-test.sh ${v}hit_ `
         let mut grab = selection.clone();
         ` ./move-start.sh ${v}gstart_ `
-        let press_grab = grab_moves.then_some(grab);
+        let zoom = 1.0f32;
+        ` ./resize-start.sh ${v}rstart_ `
+        let press_corner = corner;
+        let press_grab = (grab_moves && corner.is_none()).then_some(grab);
         ` ./rect-select-shows.sh ${v}shows_ `
         assert_eq!(shows, want, "pressed at {:?}", pos);
     }
@@ -2047,5 +2085,133 @@ fn tdd_50_a_rect_select_takes_two_overlapping_rects() {
     assert!(!moving);
     // both, the small one last: it's the one Enter edits
     assert_eq!(selection.ids, vec![1, 0]);
+}
+
+// ---- act.svg@5ee0b47..@51b0eae: resizing a rect by its corner (CT/50) ----
+
+// a rect's x, y, width and height
+fn rect_of(node: &Node) -> [&str; 4] {
+    [attr(node, "x"), attr(node, "y"), attr(node, "width"), attr(node, "height")]
+}
+
+// the corner a press at pos grabs: the rect, and whether it's a left and a top
+// one
+fn corner_at(svg_text: &str, pos: Vec2, zoom: f32, selected: &[usize]) -> Option<(usize, bool, bool)> {
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let selection = Selection { ids: selected.to_vec(), group: None };
+    ` ./hit-test.sh ${v}hit_ `
+    ` ./resize-start.sh ${v}rstart_ `
+    corner.map(|corner| (corner.id, corner.left, corner.top))
+}
+
+// TDD TEST 56 - DRAG RECT @ VERTICES RESIZES
+#[test]
+fn tdd_56_a_drag_on_a_rects_corner_resizes_it() {
+    let mut doc = Doc::default();
+    let mut from: Option<Vec2> = None;
+    let radius = "0";
+    `drag ./add-rect.sh ${v}rect_ 300.0 300.0 400.0 400.0`
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let mut history = History::default();
+
+    // the bottom right corner
+    `move_drag 400.0 400.0 600.0 600.0`
+    assert_eq!(rect_of(&doc.nodes[0]), ["300", "300", "300", "300"]);
+    assert_eq!(selection.ids, vec![0]);
+
+    // the top right one
+    `move_drag 600.0 300.0 400.0 400.0`
+    assert_eq!(rect_of(&doc.nodes[0]), ["300", "400", "100", "200"]);
+
+    // the bottom left one
+    `move_drag 300.0 600.0 200.0 500.0`
+    assert_eq!(rect_of(&doc.nodes[0]), ["200", "400", "200", "100"]);
+
+    // the top left one
+    `move_drag 200.0 400.0 100.0 300.0`
+    assert_eq!(rect_of(&doc.nodes[0]), ["100", "300", "300", "200"]);
+
+    // each drag is one change to undo
+    assert_eq!(history.undo.len(), 4);
+    assert_eq!(rect_of(&history.undo[3].nodes[0]), ["200", "400", "200", "100"]);
+}
+
+#[test]
+fn a_corner_is_grabbed_from_a_few_screen_pixels_away() {
+    let svg_text = r#"<svg><rect x="100" y="100" width="200" height="100"/></svg>"#;
+    // 8 pixels inside, 4 outside, whatever the zoom
+    assert_eq!(corner_at(svg_text, vec2(292.5, 192.5), 1.0, &[]), Some((0, false, false)));
+    assert_eq!(corner_at(svg_text, vec2(291.0, 195.0), 1.0, &[]), None);
+    assert_eq!(corner_at(svg_text, vec2(295.0, 191.0), 1.0, &[]), None);
+    assert_eq!(corner_at(svg_text, vec2(97.0, 97.0), 1.0, &[]), Some((0, true, true)));
+    assert_eq!(corner_at(svg_text, vec2(95.0, 100.0), 1.0, &[]), None);
+    assert_eq!(corner_at(svg_text, vec2(292.5, 192.5), 2.0, &[]), None);
+    assert_eq!(corner_at(svg_text, vec2(285.0, 185.0), 0.5, &[]), Some((0, false, false)));
+    // the middle of a small rect still moves it
+    let small = r#"<svg><rect x="100" y="100" width="12" height="12"/></svg>"#;
+    assert_eq!(corner_at(small, vec2(106.0, 106.0), 1.0, &[]), None);
+    assert_eq!(corner_at(small, vec2(111.0, 101.0), 1.0, &[]), Some((0, false, true)));
+}
+
+#[test]
+fn a_selected_rects_corner_is_grabbed_first_then_the_nearest() {
+    // two rects that share a corner, nearly; a circle over the first's other
+    // one; and a rect sized in percent
+    let svg_text = r#"<svg><rect x="0" y="0" width="100" height="100"/><rect x="102" y="102" width="100" height="100"/><circle cx="0" cy="100" r="5"/><rect x="300" y="0" width="50%" height="50"/></svg>"#;
+    assert_eq!(corner_at(svg_text, vec2(100.0, 100.0), 1.0, &[]), Some((0, false, false)));
+    assert_eq!(corner_at(svg_text, vec2(102.0, 102.0), 1.0, &[]), Some((1, true, true)));
+    assert_eq!(corner_at(svg_text, vec2(100.0, 100.0), 1.0, &[1]), Some((1, true, true)));
+    // the circle takes the press, unless the rect is selected
+    assert_eq!(corner_at(svg_text, vec2(-2.0, 102.0), 1.0, &[]), None);
+    assert_eq!(corner_at(svg_text, vec2(-2.0, 102.0), 1.0, &[0]), Some((0, true, false)));
+    assert_eq!(corner_at(svg_text, vec2(300.0, 0.0), 1.0, &[]), None);
+    // with several selected, a drag moves them instead
+    assert_eq!(corner_at(svg_text, vec2(100.0, 100.0), 1.0, &[0, 1]), None);
+}
+
+#[test]
+fn a_corner_dragged_past_the_opposite_one_turns_the_rect_over() {
+    let svg_text = r#"<svg><rect y="100.5" width="50" height="40"/><text x="5" y="120">a</text></svg>"#;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    // another node selected: the rect is, once it's resized
+    let mut selection = Selection { ids: vec![1], group: None };
+    let mut history = History::default();
+
+    // its missing x was 0; the label in it stays
+    `move_drag 50.0 140.5 -20.0 140.5`
+    assert_eq!(rect_of(&doc.nodes[0]), ["-20", "100.5", "20", "40"]);
+    assert_eq!(attr(&doc.nodes[1], "x"), "5");
+    assert_eq!(selection.ids, vec![0]);
+
+    // onto the opposite corner: still a rect you can see
+    `move_drag -20.0 100.5 0.0 140.5`
+    assert_eq!(rect_of(&doc.nodes[0]), ["0", "140.5", "1", "1"]);
+}
+
+#[test]
+fn a_corner_dragged_back_gives_the_rect_back() {
+    let svg_text = r#"<svg><rect x="10.1" y="20.2" width="50.3" height="40.4"/></svg>"#;
+    ` ./svg-load.sh ${v}load_ `
+    let before = doc.clone();
+    let mut selection = Selection::default();
+    let mut history = History::default();
+    let mut resizing = Resize { id: 0, left: true, top: false, start: None, by: Vec2::ZERO };
+    let from = vec2(10.0, 60.0);
+    for to in [vec2(10.2, 60.0), vec2(90.0, -7.0), from] {
+        ` ./attr-nums.sh ${v}nums_ `
+        ` ./resize.sh ${v}resize_ `
+        // under a whole unit, nothing changes yet
+        assert_eq!(resized, to.x != 10.2);
+    }
+    assert_eq!(doc, before);
 }
 EOF

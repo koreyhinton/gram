@@ -104,6 +104,22 @@ export ${v}mstart_Moving=grab_moves
 # the rect select shows for a press that won't move (rect-select-shows)
 export ${v}shows_Mode=ws.mode
 export ${v}shows_Grab=page.grab
+export ${v}shows_Resize=page.resizing
+# a drag on a rect's corner resizes it (CT/50)
+export ${v}rstart_Doc=page.doc
+export ${v}rstart_Pos=world
+export ${v}rstart_Zoom=page.canvas.zoom
+export ${v}rstart_Hit=hit
+export ${v}rstart_Selection=page.selection
+export ${v}rstart_Resize=corner
+export ${v}resize_Resize=resizing
+export ${v}resize_From=press.from
+export ${v}resize_Pos=mouse_world
+export ${v}resize_History=page.history
+export ${v}resize_Doc=page.doc
+export ${v}resize_Selection=page.selection
+export ${v}resize_Nums=nums
+export ${v}resize_Resized=resized
 export ${v}shows_Shows=shows_rect
 export ${v}mdelta_From=press.from
 export ${v}mdelta_Pos=mouse_world
@@ -267,6 +283,7 @@ export ${v}hints_Mode=ws.mode
 export ${v}hints_Undo=can_undo
 export ${v}hints_Dirty=page.dirty
 export ${v}hints_Editing=editing
+export ${v}hints_Corner=over_corner
 export ${v}hints_Hints=hints
 
 export ${v}tree_Entries=ws.entries
@@ -397,6 +414,7 @@ cat << EOF
         let input_subscriber = macroquad::input::utils::register_input_subscriber();
         let mut key_events = KeyEvents::default();
         let mut lost_releases: Vec<KeyCode> = vec![];
+        let mut shown_cursor = miniquad::CursorIcon::Default;
 
         loop {
             // this frame's presses of the keys that start or restart an
@@ -451,6 +469,7 @@ cat << EOF
                             rect_select: None,
                             grab: None,
                             moving: None,
+                            resizing: None,
                             history: History::default(),
                         });
                         ws.open = Some(ws.pages.len() - 1);
@@ -985,7 +1004,11 @@ cat << EOF
                     ` ./hit-test.sh ${v}hit_ `
                     ` ./move-start.sh ${v}mstart_ `
 
-                    page.grab = grab_moves.then_some(grab);
+                    ` ./resize-start.sh ${v}rstart_ `
+
+                    // a rect's corner resizes it instead
+                    page.resizing = corner;
+                    page.grab = (grab_moves && corner.is_none()).then_some(grab);
                 }
                 // while the button is down, moving far enough makes it a drag
                 if editing {
@@ -1026,6 +1049,23 @@ cat << EOF
                         page.dirty = page.doc != page.saved;
                     }
                 }
+                // a drag on a rect's corner resizes the rect
+                if let Some(press) = page.rect_select
+                    && press.drag
+                    && let Some(resizing) = page.resizing.as_mut()
+                {
+                    ` ./attr-nums.sh ${v}pnums_ `
+                    ` ./resize.sh ${v}resize_ `
+
+                    if resized {
+                        ` ./attr-nums.sh ${v}pnums_ `
+                        ` ./mouse-rects.sh ${v}prects_ `
+                        ` ./spatial-index.sh ${v}pindex_ `
+
+                        page.index = index;
+                        page.dirty = page.doc != page.saved;
+                    }
+                }
                 // let go: a drag selects the shapes inside its rect (or, in a
                 // two-click mode, ends the shape); a click selects or
                 // deselects the node under it
@@ -1036,8 +1076,9 @@ cat << EOF
                         ` ./draw-release.sh ${v}drel_ `
 
                         draw_at = draw_end;
-                    } else if page.moving.is_some() {
-                        // a move ends where it's let go, the selection kept
+                    } else if page.moving.is_some() || (press.drag && page.resizing.is_some()) {
+                        // a move or a resize ends where it's let go, the
+                        // selection kept
                     } else if press.drag {
                         ` ./rect-select.sh ${v}rsel_ `
                     } else {
@@ -1051,6 +1092,7 @@ cat << EOF
                 // editor): the next arrow press or drag is its own change
                 if page.rect_select.is_none() {
                     page.grab = None;
+                    page.resizing = None;
                 }
                 if page.rect_select.is_none() && page.moving.take().is_some() {
                     page.history.nudge = None;
@@ -1104,6 +1146,7 @@ cat << EOF
             // ---- draw: from here on the frame only reads the model ----
             clear_background(CANVAS_BG);
 
+            let mut cursor = miniquad::CursorIcon::Default;
             if let Some(i) = ws.open {
                 let page = &ws.pages[i];
                 let ${v}err_Title = page
@@ -1153,6 +1196,29 @@ cat << EOF
 
                     ` ./draw-rect-select.sh ${v}rsdraw_ `
                 }
+
+                // the corner being dragged, or the one a drag would resize by:
+                // the mouse cursor and the hints say so
+                let mut corner_now = page.resizing;
+                if ws.mode == 0
+                    && !editing
+                    && page.error.is_none()
+                    && page.rect_select.is_none()
+                    && mouse_position().0 >= TREE_W
+                {
+                    let world = mouse_world;
+
+                    ` ./hit-test.sh ${v}hit_ `
+                    ` ./resize-start.sh ${v}rstart_ `
+
+                    corner_now = corner;
+                }
+                let over_corner = corner_now.is_some();
+                cursor = match corner_now {
+                    Some(corner) if corner.left == corner.top => miniquad::CursorIcon::NWSEResize,
+                    Some(_) => miniquad::CursorIcon::NESWResize,
+                    None => miniquad::CursorIcon::Default,
+                };
 
                 // screen space
                 set_default_camera();
@@ -1261,6 +1327,10 @@ cat << EOF
 
             ` ./mode-notice.sh ${v}notice_ `
 
+            if cursor != shown_cursor {
+                miniquad::window::set_mouse_cursor(cursor);
+                shown_cursor = cursor;
+            }
             next_frame().await
         }
     }

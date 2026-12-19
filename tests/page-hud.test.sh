@@ -47,9 +47,19 @@ export ${v}hints_Mode=mode
 export ${v}hints_Undo=can_undo
 export ${v}hints_Dirty=false
 export ${v}hints_Editing=editing
+export ${v}hints_Corner=false
 export ${v}sel_Selection=selection
 export ${v}sel_Hit=hit
 export ${v}hints_Hints=hints
+# the mouse on a rect's corner
+export ${v}chints_Doc=doc
+export ${v}chints_Selection=selection
+export ${v}chints_Mode=mode
+export ${v}chints_Undo=can_undo
+export ${v}chints_Dirty=false
+export ${v}chints_Editing=editing
+export ${v}chints_Corner=true
+export ${v}chints_Hints=hints
 export ${v}banner_Text=message
 export ${v}rsdraw_From=from
 export ${v}rsdraw_To=to
@@ -410,7 +420,7 @@ fn the_hints_say_how_to_edit_once_something_is_selected() {
 
     let selection = Selection::default();
     ` ./hud-hints.sh ${v}hints_ `
-    assert!(hints.starts_with("click: select, drag: move a shape or select what's inside"), "{}", hints);
+    assert!(hints.starts_with("click: select, drag: move a shape, resize a rect by its corner or select what's inside"), "{}", hints);
     assert!(hints.contains("Ctrl-V: paste"), "{}", hints);
 
     // Enter edits the last one selected: the rect
@@ -422,6 +432,17 @@ fn the_hints_say_how_to_edit_once_something_is_selected() {
     let selection = Selection { ids: vec![0, 1], group: Some(7) };
     ` ./hud-hints.sh ${v}hints_ `
     assert!(hints.starts_with("Enter: edit the <rect> (the group moves with it), arrows (Shift: by 20) or drag: move, Ctrl-C/Ctrl-X: copy/cut, Backspace: delete, right-click: the group above"), "{}", hints);
+}
+
+#[test]
+fn over_a_rects_corner_the_hints_say_a_drag_resizes_it() {
+    let doc = Doc::default();
+    let selection = Selection::default();
+    let mode = 0u8;
+    let editing = false;
+    let can_undo = false;
+    ` ./hud-hints.sh ${v}chints_ `
+    assert!(hints.starts_with("drag: resize the rect"), "{}", hints);
 }
 
 #[test]
