@@ -105,7 +105,7 @@ export ${v}mstart_Moving=grab_moves
 export ${v}shows_Mode=ws.mode
 export ${v}shows_Grab=page.grab
 export ${v}shows_Resize=page.resizing
-# a drag on a rect's corner resizes it (CT/50)
+# a drag on a shape's corner or end resizes it (CT/50)
 export ${v}rstart_Doc=page.doc
 export ${v}rstart_Pos=world
 export ${v}rstart_Zoom=page.canvas.zoom
@@ -120,6 +120,7 @@ export ${v}resize_Doc=page.doc
 export ${v}resize_Selection=page.selection
 export ${v}resize_Nums=nums
 export ${v}resize_Resized=resized
+export ${v}resize_Shaft=shaft
 export ${v}shows_Shows=shows_rect
 export ${v}mdelta_From=press.from
 export ${v}mdelta_Pos=mouse_world
@@ -146,10 +147,33 @@ export ${v}line_Width=line_width
 export ${v}arrow_Pos=world
 export ${v}arrow_From=page.draw_from
 export ${v}arrow_Nodes=page.doc.nodes
+export ${v}arrow_Shaft=shaft
+# every arrowhead: a new arrow's, or a resized one's
+export ${v}head_Tail=tail
+export ${v}head_Tip=tip
+export ${v}head_Node=arrow
 export ${v}rect_Pos=world
 export ${v}rect_From=page.draw_from
 export ${v}rect_Nodes=page.doc.nodes
 export ${v}rect_Radius=rect_radius
+# the preview of a shape half drawn: the same snippets, on a page of its own
+export ${v}dline_Pos=mouse_world
+export ${v}dline_From=draft_from
+export ${v}dline_Nodes=doc.nodes
+export ${v}dline_Width=line_width
+export ${v}darrow_Pos=mouse_world
+export ${v}darrow_From=draft_from
+export ${v}darrow_Nodes=doc.nodes
+export ${v}darrow_Shaft=shaft
+export ${v}drect_Pos=mouse_world
+export ${v}drect_From=draft_from
+export ${v}drect_Nodes=doc.nodes
+export ${v}drect_Radius=rect_radius
+export ${v}ddraw_Doc=doc
+export ${v}ddraw_Index=index
+export ${v}ddraw_Canvas=page.canvas
+export ${v}ddraw_Font=font.as_ref\(\)
+export ${v}ddraw_Selection=draft_selection
 # a one-click node, or a new text that opens in the editor
 export ${v}node_Pos=world
 export ${v}node_Mode=ws.mode
@@ -1012,7 +1036,7 @@ cat << EOF
 
                     ` ./resize-start.sh ${v}rstart_ `
 
-                    // a rect's corner resizes it instead
+                    // a corner or an end resizes the shape instead
                     page.resizing = corner;
                     page.grab = (grab_moves && corner.is_none()).then_some(grab);
                 }
@@ -1055,13 +1079,19 @@ cat << EOF
                         page.dirty = page.doc != page.saved;
                     }
                 }
-                // a drag on a rect's corner resizes the rect
+                // a drag on a corner or an end resizes the shape
                 if let Some(press) = page.rect_select
                     && press.drag
                     && let Some(resizing) = page.resizing.as_mut()
                 {
                     ` ./attr-nums.sh ${v}pnums_ `
                     ` ./resize.sh ${v}resize_ `
+
+                    if let Some((tail, tip)) = shaft {
+                        let arrow = &mut page.doc.nodes[resizing.id];
+
+                        ` ./arrow-head.sh ${v}head_ `
+                    }
 
                     if resized {
                         ` ./attr-nums.sh ${v}pnums_ `
@@ -1123,6 +1153,12 @@ cat << EOF
                         }
                         2 => {
                             ` ./add-arrow.sh ${v}arrow_ `
+
+                            if let Some((tail, tip)) = shaft
+                                && let Some(arrow) = page.doc.nodes.last_mut()
+                            {
+                                ` ./arrow-head.sh ${v}head_ `
+                            }
                         }
                         3 if let Some(pin_press) = pin_at => {
                             ` ./add-pin.sh ${v}pin_ `
@@ -1188,15 +1224,46 @@ cat << EOF
                     ` ./draw-page.sh ${v}page_ `
                     ` ./draw-doc.sh ${v}draw_ `
                 }
-                // line mode: the line so far, from its first click to the mouse
-                if [1, 2, 3, 4, 8].contains(&ws.mode) && let Some(from) = page.draw_from {
-                    let to = mouse_world;
-                    if ws.mode == 3 || ws.mode == 4 {
-                        let corner = from.min(to);
-                        let size = (from - to).abs();
-                        draw_rectangle_lines(corner.x, corner.y, size.x, size.y, 1.0, SEL_COLOR);
-                    } else {
-                        draw_line(from.x, from.y, to.x, to.y, 1.0, SEL_COLOR);
+                // a shape half drawn, as it would be placed: the snippets that
+                // add it run on a page of its own, up to the mouse, drawn in
+                // the selection's color. Rect mode draws a rect only once
+                // it's a drag (a click places a pin)
+                let drafts = page.error.is_none()
+                    && [1, 2, 3, 4, 8].contains(&ws.mode)
+                    && (ws.mode != 3 || page.rect_select.is_some_and(|press| press.drag));
+                let mut draft_from = page.draw_from.filter(|_| drafts);
+                if let Some(from) = draft_from {
+                    let mut doc = Doc::default();
+                    let line_width = if ws.mode == 8 { "3" } else { "1" };
+                    let rect_radius = if ws.mode == 4 { "10" } else { "0" };
+                    match ws.mode {
+                        1 | 8 => {
+                            ` ./add-line.sh ${v}dline_ `
+                        }
+                        2 => {
+                            ` ./add-arrow.sh ${v}darrow_ `
+
+                            if let Some((tail, tip)) = shaft
+                                && let Some(arrow) = doc.nodes.last_mut()
+                            {
+                                ` ./arrow-head.sh ${v}head_ `
+                            }
+                        }
+                        _ => {
+                            ` ./add-rect.sh ${v}drect_ `
+                        }
+                    }
+
+                    ` ./attr-nums.sh ${v}nums_ `
+                    ` ./mouse-rects.sh ${v}rects_ `
+                    ` ./spatial-index.sh ${v}index_ `
+
+                    // the snippet took the first point, so the shape is there:
+                    // selected, but not as the last one, whose color differs
+                    if draft_from.is_none() {
+                        let draft_selection = Selection { ids: vec![0, usize::MAX], group: None };
+
+                        ` ./draw-doc.sh ${v}ddraw_ `
                     }
                     draw_circle(from.x, from.y, 3.0 / page.canvas.zoom, SEL_COLOR);
                 }
@@ -1211,7 +1278,7 @@ cat << EOF
                     ` ./draw-rect-select.sh ${v}rsdraw_ `
                 }
 
-                // the corner being dragged, or the one a drag would resize by:
+                // the corner or end being dragged, or the one a drag would:
                 // the mouse cursor and the hints say so
                 let mut corner_now = page.resizing;
                 if ws.mode == 0
@@ -1229,6 +1296,10 @@ cat << EOF
                 }
                 let over_corner = corner_now.is_some();
                 cursor = match corner_now {
+                    // a line's or an arrow's end goes any way
+                    Some(corner) if ["line", "polyline"].contains(&page.doc.nodes[corner.id].tag.as_str()) => {
+                        miniquad::CursorIcon::Crosshair
+                    }
                     Some(corner) if corner.left == corner.top => miniquad::CursorIcon::NWSEResize,
                     Some(_) => miniquad::CursorIcon::NESWResize,
                     None => miniquad::CursorIcon::Default,

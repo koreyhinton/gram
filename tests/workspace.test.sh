@@ -661,4 +661,69 @@ fn a_page_that_could_not_open_opens_once_its_file_is_fixed() {
     assert_eq!(reload(&mut page, ONE_RECT), (None, None));
     assert_eq!((page.doc.nodes.len(), page.error.clone(), page.dirty), (1, None, false));
 }
+
+// ---- act.svg@17b61ec, @a87866e: XML editing ----
+
+// the old web app's example drawing (svgEx in act.svg@a87866e)
+const SVG_EX: &str = r#"<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="750" height="750" viewBox="0,0,750,750">
+    <circle cx="375" cy="39" r="10" fill="black" stroke="black" stroke-width="1"/>
+    <polyline points="375 52 375 108 365 98 375 108 385 98" stroke="black" fill="transparent" stroke-width="1"/>
+    <rect rx="10" ry="10" x="325" y="112" width="100" height="50" stroke="black" fill="transparent" stroke-width="1"/>
+    <text x="333" y="134" fill="black">Receive</text>
+    <text x="333" y="154" fill="black">Request</text>
+</svg>"#;
+
+// the example open, then saved in the editor as svg_text: the page, and why
+// the save was refused
+fn saved_over_the_example(svg_text: &str) -> (Page, Option<String>) {
+    let mut page = page("/t/a.svg", false, None);
+    reload(&mut page, SVG_EX);
+    let (_, refused) = reload(&mut page, svg_text);
+    (page, refused)
+}
+
+// how many of the page's nodes have name="value"
+fn having(page: &Page, name: &str, value: &str) -> usize {
+    page.doc.nodes.iter().filter(|node| node.attrs.iter().any(|(have, what)| have == name && what == value)).count()
+}
+
+// TDD TEST 68 - CHANGE X,Y DIRECTLY IN XML EDITOR
+#[test]
+fn tdd_68_x_and_y_changed_in_the_editor_change_the_page() {
+    let (page, refused) =
+        saved_over_the_example(&SVG_EX.replace(r#"x="333""#, r#"x="111""#).replace(r#"y="134""#, r#"y="144""#));
+    assert_eq!(refused, None);
+    assert_eq!((having(&page, "x", "111"), having(&page, "y", "144")), (2, 1));
+    // and their click boxes
+    assert_eq!(page.doc.nodes[3].bounds.x, 108.0);
+}
+
+// TDD TEST 69 - CHANGE WIDTH,HEIGHT DIRECTLY IN XML EDITOR
+#[test]
+fn tdd_69_width_and_height_changed_in_the_editor_change_the_page() {
+    let (page, refused) = saved_over_the_example(
+        &SVG_EX.replace(r#"width="100""#, r#"width="200""#).replace(r#"height="50""#, r#"height="150""#),
+    );
+    assert_eq!(refused, None);
+    assert_eq!((having(&page, "width", "200"), having(&page, "height", "150")), (1, 1));
+    assert_eq!(page.doc.nodes[2].bounds, Rect::new(324.0, 111.0, 202.0, 152.0));
+}
+
+// TDD TEST 70 - FALSE FAST XML VALIDATION RETURNS FALSE: the old test stubbed
+// the parser's answer; here it's the real one, on xml that isn't well formed
+#[test]
+fn tdd_70_a_save_the_parser_refuses_is_refused() {
+    let (page, refused) = saved_over_the_example("<svg><fail></svg>");
+    assert!(refused.is_some_and(|reason| reason.starts_with("invalid svg")));
+    assert_eq!(page.doc.nodes.len(), 5);
+}
+
+// TDD TEST 71 - TRUE FAST XML VALIDATION RETURNS TRUE: an element gram
+// doesn't know is fine, and kept
+#[test]
+fn tdd_71_a_save_the_parser_takes_is_taken() {
+    let (page, refused) = saved_over_the_example("<svg><true/></svg>");
+    assert_eq!(refused, None);
+    assert_eq!(page.doc.nodes.iter().map(|node| node.tag.as_str()).collect::<Vec<_>>(), vec!["true"]);
+}
 EOF

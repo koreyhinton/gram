@@ -39,10 +39,12 @@
 #       selects with shows in mode 0 for a press that won't move (Grab, the
 #       selection move-start.sh gave at the press, is None).
 #   resize-start.sh  binds Doc, Pos, Zoom, Hit, Selection and Resize: the
-#       rect whose corner is pressed, in select mode (CT/50), before a move
-#       is considered.
-#   resize.sh      binds Resize, From, Pos, History, Doc, Selection, Nums and
-#       Resized: that corner follows the mouse, the opposite one stays.
+#       rect or circle whose corner, or the line or arrow whose end, is
+#       pressed in select mode (CT/50), before a move is considered.
+#   resize.sh      binds Resize, From, Pos, History, Doc, Selection, Nums,
+#       Resized and Shaft: that corner or end follows the mouse, the opposite
+#       one (or a circle's center) stays. An arrow's new Shaft gets its head
+#       from arrow-head.sh.
 #   move-delta.sh  binds From, Pos, Moved and Delta: the selection follows
 #       the mouse from the press by whole world units.
 
@@ -109,6 +111,10 @@ export ${v}line_Width=width
 export ${v}arrow_Pos=pos
 export ${v}arrow_From=from
 export ${v}arrow_Nodes=doc.nodes
+export ${v}arrow_Shaft=shaft
+export ${v}head_Tail=tail
+export ${v}head_Tip=tip
+export ${v}head_Node=arrow
 export ${v}node_Pos=pos
 export ${v}node_Mode=mode
 export ${v}node_Nodes=doc.nodes
@@ -178,7 +184,7 @@ export ${v}gstart_Moving=grab_moves
 export ${v}shows_Mode=0u8
 export ${v}shows_Grab=press_grab
 export ${v}shows_Resize=press_corner
-# a drag on a rect's corner (CT/50, act.svg@3232039)
+# a drag on a shape's corner or end (CT/50, act.svg@3232039)
 export ${v}rstart_Doc=doc
 export ${v}rstart_Pos=pos
 export ${v}rstart_Zoom=zoom
@@ -193,6 +199,7 @@ export ${v}resize_Doc=doc
 export ${v}resize_Selection=selection
 export ${v}resize_Nums=nums
 export ${v}resize_Resized=resized
+export ${v}resize_Shaft=shaft
 export ${v}shows_Shows=shows
 
 # drag <add snippet> <its namespace> <x1> <y1> <x2> <y2>: draws a shape the
@@ -217,12 +224,18 @@ DRAG
         let pos = drag_end.expect("a drag ends the shape where it's let go");
 DRAG
     "$1" "$2"
+    # a new arrow gets its head, as in main.sh
+    if [[ $1 == ./add-arrow.sh ]]; then
+        echo "        if let Some((tail, tip)) = shaft && let Some(arrow) = doc.nodes.last_mut() {"
+        ./arrow-head.sh ${v}head_
+        echo "        }"
+    fi
     echo "    }"
 }
 
 # move_drag <x1> <y1> <x2> <y2>: a drag in select mode, as main.sh plays it
 # (gh-17): move-start.sh decides at the press whether a drag moves the
-# selection, unless it's on a rect's corner, which resizes it
+# selection, unless it's on a shape's corner or end, which resizes it
 # (resize-start.sh, resize.sh); a move follows the mouse there in four
 # frames (move-delta.sh, nudge.sh), one undo snapshot in all; else the
 # release selects with a rect. Needs doc, index, mut selection and mut
@@ -245,6 +258,10 @@ MOVE
 MOVE
     ./attr-nums.sh ${v}nums_
     ./resize.sh ${v}resize_
+    echo "                if let Some((tail, tip)) = shaft {"
+    echo "                    let arrow = &mut doc.nodes[resizing.id];"
+    ./arrow-head.sh ${v}head_
+    echo "                }"
     cat << MOVE
             }
         } else if moving {
@@ -1909,7 +1926,8 @@ fn tdd_45_a_dragged_fork_keeps_its_arrows_below_it() {
     assert_eq!(selection.ids.len(), 3);
     let was: Vec<Vec<f64>> = doc.nodes.iter().map(coords).collect();
 
-    `move_drag 228.0 410.0 228.0 450.0`
+    // from the middle of the fork, since act.svg@3d2c9c4: its end resizes it
+    `move_drag 325.0 410.0 325.0 450.0`
 
     assert!(moving);
     for (id, node) in doc.nodes.iter().enumerate() {
@@ -2211,6 +2229,165 @@ fn a_corner_dragged_back_gives_the_rect_back() {
         ` ./resize.sh ${v}resize_ `
         // under a whole unit, nothing changes yet
         assert_eq!(resized, to.x != 10.2);
+    }
+    assert_eq!(doc, before);
+}
+
+// ---- act.svg@8f10aca..@b248857: resizing lines, arrows and circles ----
+
+// a line's x1, y1, x2 and y2
+fn ends_of(node: &Node) -> [&str; 4] {
+    [attr(node, "x1"), attr(node, "y1"), attr(node, "x2"), attr(node, "y2")]
+}
+
+// TDD TEST 57 - DRAG LINE @ VERTICES RESIZES: drawn to the right, then to the
+// left
+#[test]
+fn tdd_57_a_drag_on_a_lines_end_resizes_it() {
+    for (x1, x2, want) in [(20.0f32, 60.0f32, ["10", "20", "80", "20"]), (60.0, 20.0, ["80", "20", "10", "20"])] {
+        let mut doc = Doc::default();
+        let mut from: Option<Vec2> = None;
+        let width = "1";
+        `drag ./add-line.sh ${v}line_ x1 20.0 x2 20.0`
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let mut history = History::default();
+
+        `move_drag 60.0 20.0 80.0 20.0`
+        `move_drag 20.0 20.0 10.0 20.0`
+        assert_eq!(ends_of(&doc.nodes[0]), want);
+        assert_eq!(history.undo.len(), 2);
+    }
+}
+
+// TDD TEST 58 - DRAG ARROW @ VERTICES RESIZES
+#[test]
+fn tdd_58_a_drag_on_an_arrows_end_resizes_it_with_its_head() {
+    let mut doc = Doc::default();
+    let mut from: Option<Vec2> = None;
+    `drag ./add-arrow.sh ${v}arrow_ 20.0 20.0 60.0 20.0`
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let mut history = History::default();
+
+    `move_drag 60.0 20.0 80.0 20.0`
+    assert_eq!(attr(&doc.nodes[0], "points"), "20 20 80 20 70 30 80 20 70 10");
+    `move_drag 20.0 20.0 10.0 20.0`
+    assert_eq!(attr(&doc.nodes[0], "points"), "10 20 80 20 70 30 80 20 70 10");
+
+    // the tip dragged below the tail, nearly upright: it comes out upright,
+    // the head pointing down
+    `move_drag 80.0 20.0 15.0 90.0`
+    assert_eq!(attr(&doc.nodes[0], "points"), "10 20 10 90 0 80 10 90 20 80");
+}
+
+// TDD TEST 73 - DRAG ON NON-ID RECT VERTEX RESIZES: the example's own rect,
+// which has no id. gram never needs one
+#[test]
+fn tdd_73_a_rect_without_an_id_is_resized() {
+    let svg_text = SVG_EX;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let mut history = History::default();
+
+    `move_drag 325.0 112.0 5.0 5.0`
+    assert_eq!(rect_of(&doc.nodes[2]), ["5", "5", "420", "157"]);
+    assert_eq!(attr(&doc.nodes[2], "id"), "");
+}
+
+// TDD TEST 74 - MOVE-DRAG OVER ANOTHER ELEMENT'S VERTEX DOES NOT RESIZE: a
+// label dragged out of its rect, over the rect's corner
+#[test]
+fn tdd_74_a_move_over_a_rects_corner_does_not_resize_it() {
+    let svg_text = RECT_EX;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let mut history = History::default();
+
+    // a quarter of the way is the corner, 425 162: the drag's first frame
+    `move_drag 333.0 134.0 701.0 246.0`
+    assert!(moving);
+    assert_eq!(rect_of(&doc.nodes[2]), ["325", "112", "100", "50"]);
+    assert_eq!((attr(&doc.nodes[3], "x"), attr(&doc.nodes[3], "y")), ("701", "246"));
+}
+
+// TDD TEST 75 - CIRCLE SHOULD RESIZE
+#[test]
+fn tdd_75_a_drag_on_a_circles_edge_resizes_it() {
+    let mut doc = Doc::default();
+    let pos = vec2(10.0, 10.0);
+    let mode = 6u8;
+    ` ./add-node.sh ${v}node_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let mut history = History::default();
+
+    `move_drag 16.0 16.0 400.0 400.0`
+    assert_eq!((attr(&doc.nodes[0], "cx"), attr(&doc.nodes[0], "cy")), ("10", "10"));
+    assert_eq!(attr(&doc.nodes[0], "r"), "553");
+
+    // in past the center: still a circle you can see
+    `move_drag 403.0 403.0 11.0 11.0`
+    assert_eq!(attr(&doc.nodes[0], "r"), "1");
+}
+
+#[test]
+fn the_middle_of_a_line_and_the_top_of_a_circle_still_move_them() {
+    let line = r#"<svg><line x1="10" y1="10" x2="100" y2="10"/><line x1="200" y1="10" x2="209" y2="10"/></svg>"#;
+    // 8 pixels from an end, and less on a short line
+    assert_eq!(corner_at(line, vec2(17.0, 10.0), 1.0, &[]), Some((0, true, true)));
+    assert_eq!(corner_at(line, vec2(19.0, 10.0), 1.0, &[]), None);
+    assert_eq!(corner_at(line, vec2(17.0, 10.0), 2.0, &[]), None);
+    assert_eq!(corner_at(line, vec2(206.0, 10.0), 1.0, &[]), Some((1, false, false)));
+    assert_eq!(corner_at(line, vec2(204.5, 10.0), 1.0, &[]), None);
+    // a circle by its diagonals only, where no arrow ends
+    let circle = r#"<svg><circle cx="100" cy="100" r="50"/></svg>"#;
+    assert_eq!(corner_at(circle, vec2(135.0, 65.0), 1.0, &[]), Some((0, false, true)));
+    assert_eq!(corner_at(circle, vec2(100.0, 50.0), 1.0, &[]), None);
+    assert_eq!(corner_at(circle, vec2(150.0, 100.0), 1.0, &[]), None);
+}
+
+#[test]
+fn only_an_arrow_as_gram_draws_it_is_resized_among_polylines() {
+    // an arrow whose tip touches a rect, a decision node, and a bent line
+    let svg_text = r#"<svg><rect x="100" y="50" width="80" height="60"/><polyline points="20 80 100 80 90 90 100 80 90 70"/><polyline points="300 80 320 60 340 80 320 100 300 80"/><polyline points="400 10 400 50 450 50"/></svg>"#;
+    assert_eq!(corner_at(svg_text, vec2(102.0, 80.0), 1.0, &[]), Some((1, false, false)));
+    assert_eq!(corner_at(svg_text, vec2(300.0, 80.0), 1.0, &[]), None);
+    assert_eq!(corner_at(svg_text, vec2(400.0, 10.0), 1.0, &[]), None);
+}
+
+#[test]
+fn an_arrows_end_dragged_back_gives_its_own_head_back() {
+    // a head gram wouldn't draw
+    let svg_text = r#"<svg><polyline points="20,20 90,25 80,20 90,25 80,30"/></svg>"#;
+    ` ./svg-load.sh ${v}load_ `
+    let before = doc.clone();
+    let mut selection = Selection::default();
+    let mut history = History::default();
+    let mut resizing = Resize { id: 0, left: false, top: false, start: None, by: Vec2::ZERO };
+    let from = vec2(90.0, 25.0);
+    for (to, want) in [(vec2(120.0, 80.0), "20 20 120 80"), (vec2(20.0, 20.0), "20 20 21 20"), (from, "")] {
+        ` ./attr-nums.sh ${v}nums_ `
+        ` ./resize.sh ${v}resize_ `
+        assert!(resized);
+        if let Some((tail, tip)) = shaft {
+            let arrow = &mut doc.nodes[0];
+            ` ./arrow-head.sh ${v}head_ `
+        }
+        // never drawn down to nothing
+        assert!(attr(&doc.nodes[0], "points").starts_with(want), "{}", attr(&doc.nodes[0], "points"));
     }
     assert_eq!(doc, before);
 }

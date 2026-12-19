@@ -108,8 +108,8 @@ const DROP_CONFIRM_SECS: f64 = 3.0;
 // a press on the canvas moved more than this many screen pixels is a drag
 // (rect-select-move.sh)
 const DRAG_PX: f32 = 4.0;
-// a rect's corner is grabbed to resize it from this many screen pixels
-// inside its click box, and half that outside (resize-start.sh)
+// a shape's corner or end is grabbed to resize it from this many screen
+// pixels away (half that outside a rect: resize-start.sh)
 const CORNER_PX: f32 = 8.0;
 // Shift + an arrow key moves the selection this far (world units)
 const SHIFT_NUDGE: f32 = 20.0;
@@ -219,10 +219,12 @@ struct RectSelect {
     drag: bool,
 }
 
-// a press in select mode on a rect's corner, which a drag resizes
-// (resize-start.sh, resize.sh): the rect, which of its corners, its x, y,
-// width and height before the drag changed it (None until then), and how far
-// the drag has moved the corner, in whole world units
+// a press in select mode on a shape's corner or end, which a drag resizes
+// (resize-start.sh, resize.sh): the node; which corner of a rect or a circle,
+// or, with both true, a line's or an arrow's first end, else its second; its
+// numbers before the drag changed it, None until then (a rect's x, y, width
+// and height; a line's or an arrow's two ends; a circle's cx, cy and r); and
+// how far the drag has moved the mouse, in whole world units
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Resize {
     id: usize,
@@ -378,7 +380,7 @@ struct Page {
     // a drag in select mode that moves the selection (move-start.sh): how far
     // it has moved it so far, in whole world units
     moving: Option<Vec2>,
-    // a press in select mode on a rect's corner: a drag resizes the rect
+    // a press in select mode on a shape's corner or end: a drag resizes it
     resizing: Option<Resize>,
     // what can be undone and redone (history-push.sh, history-step.sh)
     history: History,

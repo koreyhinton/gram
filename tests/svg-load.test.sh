@@ -249,4 +249,34 @@ fn tdd_27_an_svg_text_loads_with_the_node_it_adds() {
     assert_eq!(doc.nodes.len(), 3);
     assert_eq!(doc.nodes[2].attrs, vec![("id".to_string(), "test".to_string())]);
 }
+
+// TDD TEST 72 - VALIDATE SELF-CLOSING TESTS: the old editor wanted <text> with
+// an end tag and the other shapes without one. Both ways are valid svg and
+// mean the same, so gram takes both (PLAN.md, step 34 in the decisions log)
+#[test]
+fn tdd_72_a_shape_loads_the_same_self_closed_or_with_an_end_tag() {
+    for (tag, attrs) in [
+        ("text", r#"x="1" y="1" fill="black""#),
+        ("circle", r#"cx="1" cy="1" r="1" fill="black" stroke="black" stroke-width="1""#),
+        ("polyline", r#"points="1 1" stroke="black" fill="transparent" stroke-width="1""#),
+        ("line", r#"x1="1" y1="1" x2="1" y2="1" stroke="black" stroke-width="1""#),
+        ("rect", r#"rx="1" ry="1" x="1" y="1" width="1" height="1" stroke="black" fill="transparent" stroke-width="1""#),
+    ] {
+        let mut loaded = vec![];
+        for shape in [format!("<{} {}/>", tag, attrs), format!("<{} {}></{}>", tag, attrs, tag)] {
+            // a shape after it isn't taken for something inside it
+            let svg_text = format!("<svg>{}<rect/></svg>", shape);
+            ` ./svg-load.sh ${v}load_ `
+            ` ./attr-nums.sh ${v}nums_ `
+            ` ./mouse-rects.sh ${v}rects_ `
+            assert_eq!(error, None, "{}", shape);
+            assert_eq!(doc.nodes.len(), 2, "{}", shape);
+            assert_eq!(doc.nodes[1].parent, None, "{}", shape);
+            let node = doc.nodes[0].clone();
+            loaded.push((node.tag, node.attrs, node.text, node.bounds));
+        }
+        assert_eq!(loaded[0].0, tag);
+        assert_eq!(loaded[0], loaded[1]);
+    }
+}
 EOF

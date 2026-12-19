@@ -116,7 +116,7 @@ cd "${RN_DIR}" || exit 1
 pairing_check() {
     local test_name unpaired=0
     for test_name in $(grep -h -A1 '^#\[test\]' tests/*.test.sh | sed -n 's/^fn \([a-z0-9_]*\)().*/\1/p' | sort -u); do
-        if ! echo "$1" | grep -qx "${test_name}"; then
+        if ! grep -qx "${test_name}" <<< "$1"; then
             echo "UNPAIRED  ${test_name}: no mutant makes it fail"
             unpaired=$((unpaired + 1))
         fi
@@ -175,7 +175,7 @@ tests_for() {
         src/selection-doc.sh | src/paste-at.sh | src/paste.sh | src/delete-selection.sh) echo clipboard ;;
         src/editor-cursor.sh | src/editor-waits.sh) echo editor ;;
         src/canvas-press.sh | src/draw-release.sh) echo draw ;;
-        src/mouse-world.sh) echo draw select ;;
+        src/mouse-world.sh | src/arrow-head.sh) echo draw select ;;
         src/arrow-delta.sh | src/map.sh | src/move-delta.sh | src/move-start.sh | src/rect-select-move.sh | \
             src/rect-select-shows.sh | src/rect-select.sh | src/resize-start.sh | src/resize.sh) echo select ;;
         src/attr-nums.sh) echo svg_load ;;
@@ -204,7 +204,7 @@ for snippet in svg-load spatial-index canvas-update canvas-fit draw-grid draw-pa
     node-edit-check add-node add-text arrow-delta nudge doc-xml page-save copy-ready attr-nums \
     rect-select-move rect-select draw-rect-select selection-doc paste-at paste delete-selection \
     editor-cursor draw-release editor-waits mouse-world canvas-press move-start move-delta \
-    rect-select-shows page-reload resize-start resize add-pin; do
+    rect-select-shows page-reload resize-start resize add-pin arrow-head; do
     mutant missing "${snippet}.sh not written" "src/${snippet}.sh" '/^cat << EOF$/,/^EOF$/d'
 done
 
@@ -219,6 +219,14 @@ mutant bug "a file that stops early loads without an error" src/svg-load.sh \
     's/let Some(unclosed) = \${v}open\.last()/let Some(unclosed) = ${v}open.last().filter(|_| false)/' "svg_load"
 mutant bug "a save that doesn't parse blanks the page" src/page-reload.sh \
     's/if \${!error}\.is_some() \&\& \${!page}\.error\.is_none() {/if false {/'
+# TDDTEST70 FTR is the mutant above; TDDTEST71 FTR, and the changes of 68 and 69
+mutant bug "a good save is refused" src/page-reload.sh \
+    's/if \${!error}\.is_some() \&\& \${!page}\.error\.is_none() {/if ${!page}.error.is_none() \&\& !${!page}.doc.nodes.is_empty() {/'
+mutant bug "a save doesn't change the page" src/page-reload.sh \
+    '/^        \${!page}\.doc = \${!doc};$/d'
+# TDDTEST72 FTR
+mutant bug "a self-closed element is skipped" src/svg-load.sh \
+    '/\${v}element = Some((start\.into_owned(), false));/d' "svg_load"
 mutant bug "a kept drawing passes for the file's" src/page-reload.sh \
     '/\.saved = Doc::default();/d'
 mutant bug "a reload can't be undone" src/page-reload.sh \
@@ -594,7 +602,7 @@ mutant bug "a right-click interrupts a shape being drawn" src/canvas-press.sh \
     's/ \&\& !\${!busy};/;/'
 mutant bug "arrowhead arms are 10 long" src/models.sh \
     's/^const ARROW_ARM: f32 = 14\.142136;/const ARROW_ARM: f32 = 10.0;/'
-mutant bug "the arrowhead's arms are swapped" src/add-arrow.sh \
+mutant bug "the arrowhead's arms are swapped" src/arrow-head.sh \
     's/in \[-45\.0f32, 45\.0\]/in [45.0f32, -45.0]/'
 mutant bug "arrow and rect modes say Coming Soon" src/mode-notice.sh \
     '/            [23] => "[23] => [A-Za-z]* Mode"\.to_string(),/d'
@@ -821,7 +829,7 @@ mutant bug "a rect edits a line" src/rect-select.sh \
 mutant bug "a rect with nodes selected selects anyway" src/rect-select.sh \
     's/= if \${!selection}\.ids\.is_empty() {/= if true {/'
 mutant bug "the hints don't say a drag selects" src/hud-hints.sh \
-    "s/drag: move a shape, resize a rect by its corner or select what's inside, //"
+    "s/drag: move a shape, resize it by a corner or an end, or select what's inside, //"
 mutant bug "a node's attributes are dropped at load" src/svg-load.sh \
     's/^                    Ok(attr) => attrs\.push((/                    Ok(attr) if attr.key.as_ref() == b"id" => {}\n                    Ok(attr) => attrs.push((/'
 
@@ -858,29 +866,31 @@ mutant bug "a pin leaves a rect's first corner waiting" src/add-pin.sh \
 mutant bug "the hints don't say a click places a pin" src/hud-hints.sh \
     's/click: place a pin, //' "page_hud"
 
-# ---- resizing a rect by its corner (TDDTEST56 FTR) ----
+# ---- resizing by a corner or an end (TDDTEST56 FTR) ----
 mutant bug "the hints don't say a corner resizes" src/hud-hints.sh \
     '/        _ if \${!corner} => /d' "page_hud"
 mutant bug "a corner's reach ignores the zoom" src/resize-start.sh \
     's|CORNER_PX / \${!zoom};|CORNER_PX;|'
 mutant bug "a small rect is all corners" src/resize-start.sh \
-    's|reach\.min(bounds\.[wh] / 3\.0)|reach|g'
+    's/\${v}reach\.min(bounds\.[wh] \/ 3\.0)/${v}reach/g'
 mutant bug "a corner isn't grabbed from outside" src/resize-start.sh \
-    's|>= -reach / 2\.0|>= 0.0|'
+    's/>= -\${v}reach \/ 2\.0/>= 0.0/'
 mutant bug "a selected rect's corner isn't first" src/resize-start.sh \
-    's/let rank = (unselected, /let rank = (true, /'
+    's/(unselected, far)/(true, far)/g'
 mutant bug "the first corner in reach wins, not the nearest" src/resize-start.sh \
-    's/vec2(across, down)\.length());/0.0);/'
+    's/vec2(across, down)\.length()/0.0/'
 mutant bug "a corner takes a press on another shape" src/resize-start.sh \
-    's/ \&\& !(\${v}on_other \&\& unselected)//'
+    's/if !on_other \&\& /if /'
 mutant bug "a rect sized in percent is resized" src/resize-start.sh \
-    "s/value\.contains('%')/false/"
+    "s/trim_end_matches(\"px\")/trim_end_matches(['p', 'x', '%'])/"
 mutant bug "a resize moves the opposite corner" src/resize.sh \
     's/(at + moved, at + size)/(at + moved, at + size + moved)/'
 mutant bug "a corner dragged past the other gives a negative size" src/resize.sh \
     's/(far - near)\.abs()\.max(1\.0)/(far - near)/'
 mutant bug "a resize grows from the size it has now" src/resize.sh \
     's/let start = \*\${!resize}\.start\.get_or_insert(\${v}now);/${!resize}.start = Some(${v}now); let start = ${v}now;/'
+mutant bug "a resize isn't by whole units" src/resize.sh \
+    's/let \${v}by = (\${!pos} - \${!from})\.round()/let ${v}by = (${!pos} - ${!from})/'
 mutant bug "a resize can't be undone" src/resize.sh \
     '/\.undo\.push(/d'
 mutant bug "a resized rect isn't selected" src/resize.sh \
@@ -889,6 +899,29 @@ mutant bug "a corner resizes one of several selected" src/resize-start.sh \
     's/ids\.len() > 1;/ids.len() > 99;/'
 mutant bug "a resize doesn't write a missing x" src/resize.sh \
     's/None => attrs\.push((name\.to_string(), text)),/None => {}/'
+# TDDTEST57 FIX
+mutant bug "a line's end resizes its other end" src/resize.sh \
+    's/if \${!resize}\.left { (0, 2) } else { (2, 0) }/if ${!resize}.left { (2, 0) } else { (0, 2) }/'
+# TDDTEST58 FTR
+mutant bug "arrows aren't resized" src/resize-start.sh \
+    's/let is_arrow = /let is_arrow = false \&\& /'
+# TDDTEST75 FTR
+mutant bug "circles aren't resized" src/resize-start.sh \
+    's/if node\.tag == "circle" \&\& at/if false \&\& at/'
+mutant bug "every polyline is taken for an arrow" src/resize-start.sh \
+    's/ \&\& at\.len() == 10 \&\& at\[2\.\.4\] == at\[6\.\.8\];/ \&\& at.len() >= 4;/'
+mutant bug "a short line is all ends" src/resize-start.sh \
+    's/\${v}reach\.min(ends\[0\]\.distance(ends\[1\]) \/ 3\.0)/${v}reach/'
+mutant bug "a circle is resized from anywhere on it" src/resize-start.sh \
+    's/if far <= \${v}reach\.min(at\[2\] \/ 3\.0) {/if far <= at[2] {/'
+mutant bug "a resized arrow isn't straightened" src/resize.sh \
+    's/ \&\& level != upright {/ \&\& false {/'
+mutant bug "a line can be dragged down to nothing" src/resize.sh \
+    's/            if next\[\.\.2\] == next\[2\.\.\] {/            if false {/'
+mutant bug "a circle's radius can go negative" src/resize.sh \
+    's/(start\[2\] + further\.round() as f64)\.max(1\.0)/start[2] + further.round() as f64/'
+mutant bug "a resize dragged back keeps the new head" src/resize.sh \
+    's/        if \${v}by == Vec2::ZERO$/        if false/'
 
 # ---- <g> groups ----
 mutant bug "a right-click outside any group selects the clicked node" src/select-group.sh \
@@ -976,6 +1009,16 @@ mutant bug "Ctrl-X does nothing" src/ctrl-keys.sh \
     '/                KeyCode::X => \${!action} = Some(CtrlAction::Cut),/d'
 mutant bug "a delete leaves the other nodes' parents where they were" src/delete-selection.sh \
     's/            let parent = node\.parent\.and_then(|parent| \${v}moved_to\[parent\]);/            let parent = node.parent;/'
+mutant bug "a delete leaves the groups it empties" src/delete-selection.sh \
+    's/emptied || \${!selection}/${!selection}/'
+mutant bug "a delete leaves the group around one it empties" src/delete-selection.sh \
+    's/|= !\${v}goes\[id\];/|= !${!selection}.ids.contains(\&id);/'
+mutant bug "a delete takes a group with shapes left" src/delete-selection.sh \
+    's/ \&\& !\${v}has_nodes\[id\];/;/'
+mutant bug "a delete takes a group that was empty before" src/delete-selection.sh \
+    's/ \&\& \${v}had_nodes\[id\]//'
+mutant bug "a delete takes an emptied element that isn't a <g>" src/delete-selection.sh \
+    's/node\.tag == "g" \&\& //'
 mutant bug "a delete keeps the selection" src/delete-selection.sh \
     '/^    \${!selection} = Selection::default();$/d'
 mutant bug "Backspace needs Ctrl" src/ctrl-keys.sh \

@@ -51,7 +51,8 @@ With no editor set, gram uses `gedit --wait`: save and close the tab to apply an
 | **edit** button (the open file's row) | open the page's own file in the editor; gram reloads it on each save, or keeps the drawing and says why if the file isn't valid |
 | click a node | select it, or deselect it if it's selected; the last one selected (green) is the one Enter edits |
 | drag on the canvas | select every shape inside the rect; with nodes selected already, deselect them |
-| drag a rect's corner | resize the rect; the opposite corner stays. With several shapes selected, the drag moves them instead |
+| drag a rect's corner, or a line's or an arrow's end | resize it; the opposite corner or the other end stays. With several shapes selected, the drag moves them instead |
+| drag a circle's edge, diagonally from its center | resize it (its top, bottom and sides still move it) |
 | click empty space | deselect all |
 | right-click a node | select every shape in its `<g>` group; right-click again for the group around that one. Enter then edits the clicked node and moves the rest of the group with it |
 | **Enter** | edit the green node in the editor; the change carries over to the other selected nodes |
@@ -66,7 +67,7 @@ With no editor set, gram uses `gedit --wait`: save and close the tab to apply an
 | **Ctrl-C** | copy the selection to the clipboard, as an SVG of its own; a `<g>` group with all its shapes selected stays a group |
 | **Ctrl-X** | cut the selection: copy it, then take it off the page |
 | **Ctrl-V** | paste the clipboard's SVG, the green node's copy at the mouse and the rest around it, selected |
-| **Backspace** or **Delete** | take the selection off the page, leaving the clipboard as it was |
+| **Backspace** or **Delete** | take the selection off the page, with any group that empties, leaving the clipboard as it was |
 | **0**–**9** | pick the mode: 0 selects. Two clicks, or a drag, draw: 1 a line, 2 an arrow, 4 a rounded rect, 8 a fork/join bar. 3: a drag draws a rect, and a click places a small square pin. One click places: 5 a decision node, 6 an initial node, 7 a final node, 9 a text (it opens in your editor with the cursor on the `?`, in editors that take one) |
 | wheel | zoom about the cursor (over the tree: scroll it) |
 | middle-drag, or Space + drag | pan |
