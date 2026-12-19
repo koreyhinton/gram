@@ -16,7 +16,7 @@
 #       or saved. With nothing to step to, nothing changes.
 #   select-all.sh  binds Doc and Selection. Every shape (SHAPE_TAGS: no <g>,
 #       <defs> or <title>), in document order; no group.
-#   ctrl-keys.sh  binds Presses, Ctrl, Shift, Editing and Action. With Ctrl down: Z
+#   ctrl-keys.sh  binds Presses, Ctrl, Shift, Editing, Held and Action. With Ctrl down: Z
 #       undoes, Shift+Z and Y redo, A selects all. Action (declared here) is
 #       None otherwise.
 #   hud-hints.sh  binds Undo too: with something to undo, the hints end with
@@ -53,6 +53,7 @@ export ${v}ctrl_Presses=presses
 export ${v}ctrl_Ctrl=ctrl
 export ${v}ctrl_Shift=shift
 export ${v}ctrl_Editing=false
+export ${v}ctrl_Held=false
 export ${v}ctrl_Action=action
 export ${v}line_Pos=pos
 export ${v}line_From=from

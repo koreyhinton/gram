@@ -46,13 +46,22 @@ export ${v}ctrl_Presses=presses
 export ${v}ctrl_Ctrl=ctrl
 export ${v}ctrl_Shift=shift
 export ${v}ctrl_Editing=false
+export ${v}ctrl_Held=false
 export ${v}ctrl_Action=action
 # the same chords with the editor open
 export ${v}ectrl_Presses=presses
 export ${v}ectrl_Ctrl=ctrl
 export ${v}ectrl_Shift=shift
 export ${v}ectrl_Editing=true
+export ${v}ectrl_Held=false
 export ${v}ectrl_Action=edit_action
+# and with a left press held on the canvas
+export ${v}hctrl_Presses=presses
+export ${v}hctrl_Ctrl=ctrl
+export ${v}hctrl_Shift=shift
+export ${v}hctrl_Editing=false
+export ${v}hctrl_Held=true
+export ${v}hctrl_Action=held_action
 export ${v}sdoc_Doc=\(\&doc\)
 export ${v}sdoc_Selection=\(\&selection\)
 export ${v}sdoc_Clip=clip
@@ -292,6 +301,47 @@ fn tdd_53_ctrl_v_pastes_no_nodes_while_the_editor_is_open() {
         let presses = vec![key];
         ` ./ctrl-keys.sh ${v}ectrl_ `
         assert_eq!(edit_action, None, "{:?}", key);
+    }
+}
+
+// a drag keeps the nodes it moves by index from its press on (Page.grab)
+#[test]
+fn a_delete_during_a_drag_leaves_the_drag_its_own_shape() {
+    let svg_text = r#"<svg><rect x="10" y="0" width="5" height="5"/><rect x="20" y="0" width="5" height="5"/></svg>"#;
+    ` ./svg-load.sh ${v}load_ `
+    // pressed on the first rect, selected: what the drag will move
+    let mut selection = Selection { ids: vec![0], group: None };
+    let grab = selection.clone();
+
+    let (ctrl, shift) = (false, false);
+    let presses = vec![KeyCode::Delete];
+    ` ./ctrl-keys.sh ${v}hctrl_ `
+    if held_action == Some(CtrlAction::Delete) {
+        ` ./delete-selection.sh ${v}del_ `
+    }
+
+    // index 0 is still the rect that was pressed, not the one after it
+    assert_eq!(anchor(&doc.nodes[grab.ids[0]]), (10.0, 0.0));
+}
+
+#[test]
+fn during_a_drag_only_a_save_or_a_copy_counts() {
+    let ctrl = true;
+    for (key, shift, want) in [
+        (KeyCode::Z, false, None),
+        (KeyCode::Z, true, None),
+        (KeyCode::Y, false, None),
+        (KeyCode::A, false, None),
+        (KeyCode::X, false, None),
+        (KeyCode::V, false, None),
+        (KeyCode::Backspace, false, None),
+        (KeyCode::S, false, Some(CtrlAction::Save)),
+        (KeyCode::C, false, Some(CtrlAction::Copy)),
+        (KeyCode::C, true, Some(CtrlAction::CopyPage)),
+    ] {
+        let presses = vec![key];
+        ` ./ctrl-keys.sh ${v}hctrl_ `
+        assert_eq!(held_action, want, "{:?} with shift {}", key, shift);
     }
 }
 

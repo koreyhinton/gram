@@ -882,6 +882,10 @@ mutant bug "Ctrl-V does nothing" src/ctrl-keys.sh \
 # TDDTEST53 FIX
 mutant bug "the Ctrl chords work while the editor is open" src/ctrl-keys.sh \
     's/    if \${!editing} {/    if false {/'
+mutant bug "a key changes the shapes under a drag" src/ctrl-keys.sh \
+    's/    if \${!held} \&\& !\${v}reads_only {/    if false {/'
+mutant bug "a save or a copy waits for a drag to end" src/ctrl-keys.sh \
+    's/    if \${!held} \&\& !\${v}reads_only {/    if ${!held} {/'
 mutant bug "a paste lands where it was copied" src/paste-at.sh \
     's/        Some(anchor) => \${!pos}\.round() - anchor + Vec2::ZERO,/        Some(anchor) => Vec2::ZERO * anchor,/'
 mutant bug "a paste lands its first shape at the mouse" src/paste-at.sh \

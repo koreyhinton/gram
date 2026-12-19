@@ -598,9 +598,10 @@ cat << EOF
             }
 
             // Ctrl-Z undoes, Ctrl-Y and Ctrl-Shift-Z redo, Ctrl-A selects
-            // all (not while the editor is open)
+            // all (not while the editor is open, nor during a drag)
             let ctrl = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
             let shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
+            let ${v}ctrl_Held = ws.open.is_some_and(|i| ws.pages[i].rect_select.is_some());
 
             ` ./ctrl-keys.sh ${v}ctrl_ `
 
