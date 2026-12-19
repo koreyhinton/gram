@@ -180,7 +180,7 @@ tests_for() {
             src/rect-select-shows.sh | src/rect-select.sh | src/resize-start.sh | src/resize.sh) echo select ;;
         src/attr-nums.sh) echo svg_load ;;
         src/history-push.sh | src/history-step.sh | src/select-all.sh) echo undo ;;
-        src/page-error.sh | src/page-reload.sh | src/tree-click.sh | src/tree-draw.sh | src/tree-scan.sh | \
+        src/page-error.sh | src/page-read.sh | src/page-reload.sh | src/tree-click.sh | src/tree-draw.sh | src/tree-scan.sh | \
             src/workspace-args.sh) echo workspace ;;
         src/hit-test.sh | src/node-xml.sh | src/spatial-index.sh) echo draw select ;;
         src/node-apply.sh) echo save select ;;
@@ -204,7 +204,7 @@ for snippet in svg-load spatial-index canvas-update canvas-fit draw-grid draw-pa
     node-edit-check add-node add-text arrow-delta nudge doc-xml page-save copy-ready attr-nums \
     rect-select-move rect-select draw-rect-select selection-doc paste-at paste delete-selection \
     editor-cursor draw-release editor-waits mouse-world canvas-press move-start move-delta \
-    rect-select-shows page-reload resize-start resize add-pin arrow-head; do
+    rect-select-shows page-read page-reload resize-start resize add-pin arrow-head; do
     mutant missing "${snippet}.sh not written" "src/${snippet}.sh" '/^cat << EOF$/,/^EOF$/d'
 done
 
@@ -361,6 +361,30 @@ mutant bug "an .svg file opens nothing" src/workspace-args.sh \
     '/\${!open} = Some(path);/d'
 mutant bug "any file is accepted" src/workspace-args.sh \
     's/} else if path\.is_file() \&\& is_svg {/} else if path.is_file() {/'
+mutant bug "a new page opens nothing" src/workspace-args.sh \
+    '/\${!open} = Some(dir\.join(name));/d'
+mutant bug "a missing file of any kind is a new page" src/workspace-args.sh \
+    's/ if is_svg \&\& err\.kind()/ if err.kind()/'
+mutant bug "a new page needs its folder spelled out" src/workspace-args.sh \
+    's/path\.parent()\.filter(|dir| !dir\.as_os_str()\.is_empty())\.unwrap_or(.*);/path.parent().unwrap_or(path);/'
+mutant bug "the start page is read from a file" src/page-read.sh \
+    's/if \${!path} == std::path::Path::new(START_PATH) {/if false {/'
+mutant bug "any missing file is a blank page" src/page-read.sh \
+    's/ \&\& \${!new_page} == Some(\${!path}) =>/ =>/'
+mutant bug "a new page looks saved" src/page-read.sh \
+    '/\${!unsaved} = true;/d'
+mutant bug "a new page isn't in the tree" src/tree-scan.sh \
+    '/\${v}files\.push(page\.to_path_buf());/d'
+mutant bug "a new page is listed twice once it has a file" src/tree-scan.sh \
+    's/\&\& !\${v}files\.iter()\.any(|file| file == page)/\&\& true/'
+mutant bug "the scan ignores its limit" src/tree-scan.sh \
+    's/\${v}to_read\.len()\.min(\${!limit})/${v}to_read.len()/'
+mutant bug "a scan cut short doesn't say so" src/tree-scan.sh \
+    's/let \${!cut} = .*;/let ${!cut} = false;/'
+mutant bug "the start page's row takes edit clicks" src/tree-click.sh \
+    's/let on_button = entry\.path\.as_path() != std::path::Path::new(START_PATH)$/let on_button = true/'
+mutant bug "the start page shows an edit button" src/tree-draw.sh \
+    's/let has_button = is_selected \&\& .*;/let has_button = is_selected;/'
 mutant bug "files sort before folders" src/tree-scan.sh \
     's/key\.push((is_file, name\.to_lowercase(), name\.clone()));/key.push((!is_file, name.to_lowercase(), name.clone()));/'
 mutant bug "the sort minds case" src/tree-scan.sh \

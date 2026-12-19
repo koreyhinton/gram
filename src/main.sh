@@ -2,12 +2,15 @@
 
 v=${1:-mn_}
 # maps
-export ${v}args_Arg=\&args[0]
+export ${v}args_Arg=\&arg
 export ${v}args_Root=root
 export ${v}args_Open=open
 export ${v}args_Error=arg_error
 
 export ${v}scan_Root=root.as_path\(\)
+export ${v}scan_NewPage=new_page.as_deref\(\)
+export ${v}scan_Limit=scan_limit
+export ${v}scan_Cut=scan_cut
 export ${v}scan_Entries=entries
 
 export ${v}click_Entries=ws.entries
@@ -19,6 +22,12 @@ export ${v}click_EditFile=edit_file
 
 # a file read from disk (a page opening, a page reloading, a node edit)
 export ${v}load_Text=svg_text
+export ${v}read_Path=path.as_path\(\)
+export ${v}read_NewPage=new_page.as_deref\(\)
+export ${v}read_StartSvg=START_SVG
+export ${v}read_Text=svg_text
+export ${v}read_Error=read_error
+export ${v}read_Unsaved=unsaved
 export ${v}load_Doc=doc
 export ${v}load_Error=load_error
 export ${v}nums_Nodes=doc.nodes
@@ -357,17 +366,22 @@ cat << EOF
         }
     }
 
-    const USAGE: &str = "usage: gram <folder | file.svg>";
+    const USAGE: &str = "usage: gram [folder | file.svg]";
+
+    // the page gram opens on when it isn't given one
+    const START_SVG: &str = include_str!("../assets/start.svg");
 
     // where gram opens, worked out before the window opens: (the folder
-    // whose tree is shown, the page to open first)
-    static START: Mutex<Option<(std::path::PathBuf, Option<std::path::PathBuf>)>> = Mutex::new(None);
+    // whose tree is shown, the page to open first, how many folders to look in)
+    static START: Mutex<Option<(std::path::PathBuf, Option<std::path::PathBuf>, usize)>> = Mutex::new(None);
 
     // Runs before the window opens, so a bad argument is reported without
     // flashing a window. Titles the window after the folder.
     fn window_conf() -> Conf {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        if args.len() != 1 || args[0] == "-h" || args[0] == "--help" {
+        // with no argument, the current folder, opened on the start page
+        let arg = args.first().cloned().unwrap_or_else(|| ".".to_string());
+        if args.len() > 1 || arg == "-h" || arg == "--help" {
             eprintln!("{}", USAGE);
             std::process::exit(2);
         }
@@ -375,14 +389,17 @@ cat << EOF
         ` ./workspace-args.sh ${v}args_ `
 
         if let Some(err) = arg_error {
-            eprintln!("gram: {}: {}", args[0], err);
+            eprintln!("gram: {}: {}", arg, err);
             std::process::exit(1);
         }
         let folder = root
             .file_name()
             .map(|name| name.to_string_lossy().to_string())
             .unwrap_or_else(|| root.display().to_string());
-        *START.lock().unwrap() = Some((root, open));
+        let open = if args.is_empty() { Some(std::path::PathBuf::from(START_PATH)) } else { open };
+        // a folder that was asked for is searched whole
+        let scan_limit = if open.is_none() { usize::MAX } else { SCAN_FOLDERS_MAX };
+        *START.lock().unwrap() = Some((root, open, scan_limit));
 
         Conf {
             window_title: format!("{} - gram", folder),
@@ -396,17 +413,25 @@ cat << EOF
 
     #[macroquad::main(window_conf)]
     async fn main() {
-        let (root, open) = START.lock().unwrap().take().expect("window_conf sets where gram opens");
+        let (root, open, scan_limit) = START.lock().unwrap().take().expect("window_conf sets where gram opens");
         // Liberation Serif: the same metrics as Times New Roman, the serif
         // font the diagrams' text was laid out in
         let font = load_ttf_font_from_bytes(include_bytes!("../assets/LiberationSerif-Regular.ttf")).ok();
 
+        // gram new.svg: a page with no file until it's saved
+        let start_path = std::path::PathBuf::from(START_PATH);
+        let new_page = open.clone().filter(|path| *path != start_path && !path.exists());
+
         ` ./tree-scan.sh ${v}scan_ `
 
-        // the page to open first: the file gram was given, else the tree's
-        // first file
-        let mut to_open: Option<std::path::PathBuf> =
-            open.or_else(|| entries.iter().find(|entry| !entry.is_dir).map(|entry| entry.path.clone()));
+        // the page to open first: the one gram was given, else the tree's
+        // first file, else the start page
+        let mut to_open: Option<std::path::PathBuf> = open
+            .or_else(|| entries.iter().find(|entry| !entry.is_dir).map(|entry| entry.path.clone()))
+            .or_else(|| Some(start_path.clone()));
+        // the start page is always there, above the folder
+        let mut entries = entries;
+        entries.insert(0, TreeEntry { path: start_path.clone(), name: START_PATH.to_string(), depth: 0, is_dir: false });
         let mut ws = Workspace {
             root,
             entries,
@@ -424,7 +449,14 @@ cat << EOF
         // name) and when, for the banner
         let mut dropped: Option<(EditKind, String, f64)> = None;
         // what a save or a copy did, and when, for the banner
-        let mut news: Option<(String, f64)> = None;
+        let mut news: Option<(String, f64)> = scan_cut.then(|| {
+            let note = format!(
+                "a big folder: the tree shows only its nearest {} folders. To see them all: gram {}",
+                SCAN_FOLDERS_MAX,
+                ws.root.display()
+            );
+            (note, get_time())
+        });
         // the system clipboard, opened on the first copy and kept open: on
         // X11 the copied text is served from it for as long as gram runs
         #[cfg(not(target_arch = "wasm32"))]
@@ -468,11 +500,7 @@ cat << EOF
                 match ws.pages.iter().position(|page| page.path == path) {
                     Some(i) => ws.open = Some(i),
                     None => {
-                        let (svg_text, read_error) = match std::fs::read_to_string(&path) {
-                            Ok(text) => (text, None),
-                            Err(err) => (String::new(), Some(err.to_string())),
-                        };
-
+                        ` ./page-read.sh ${v}read_ `
                         ` ./svg-load.sh ${v}load_ `
                         ` ./attr-nums.sh ${v}nums_ `
                         ` ./mouse-rects.sh ${v}rects_ `
@@ -480,7 +508,9 @@ cat << EOF
 
                         ws.pages.push(Page {
                             path,
-                            saved: doc.clone(),
+                            // a new page has no save, and no page equals an
+                            // empty Doc, so undo can't clear dirty
+                            saved: if unsaved { Doc::default() } else { doc.clone() },
                             doc,
                             index,
                             canvas: Canvas {
@@ -490,7 +520,7 @@ cat << EOF
                                 last_mouse: Vec2::from(mouse_position()),
                             },
                             error: read_error.or(load_error),
-                            dirty: false,
+                            dirty: unsaved,
                             fitted: false,
                             selection: Selection::default(),
                             draw_from: None,
@@ -695,6 +725,10 @@ cat << EOF
                     }
                     Some(CtrlAction::SelectAll) => {
                         ` ./select-all.sh ${v}all_ `
+                    }
+                    Some(CtrlAction::Save) if page.path == start_path => {
+                        let note = "the start page isn't saved: copy what you want, then paste it in a page of your own";
+                        news = Some((note.to_string(), get_time()));
                     }
                     Some(CtrlAction::Save) => {
                         ` ./doc-xml.sh ${v}dxml_ `
@@ -936,7 +970,9 @@ cat << EOF
                 && let Some(job_page) = ws.open
             {
                 let warned = file_warning.is_some_and(|(i, at)| i == job_page && get_time() - at < 5.0);
-                if ws.pages[job_page].dirty && !warned {
+                if !ws.pages[job_page].path.exists() {
+                    news = Some(("there's no file to edit yet: save the page first (Ctrl-S)".to_string(), get_time()));
+                } else if ws.pages[job_page].dirty && !warned {
                     file_warning = Some((job_page, get_time()));
                 } else {
                     file_warning = None;
@@ -1193,6 +1229,13 @@ cat << EOF
                 }
             }
 
+            // the start page is never saved, so it never has unsaved changes
+            if let Some(i) = ws.open
+                && ws.pages[i].path == start_path
+            {
+                ws.pages[i].dirty = false;
+            }
+
             // ---- draw: from here on the frame only reads the model ----
             clear_background(CANVAS_BG);
 
@@ -1324,15 +1367,6 @@ cat << EOF
                 ` ./hud-hints.sh ${v}hints_ `
                 ` ./page-outside.sh ${v}outside_ `
                 ` ./draw-hud.sh ${v}hud_ `
-            } else {
-                set_default_camera();
-                draw_text(
-                    &format!("no .svg files under {}", ws.root.display()),
-                    TREE_W + 24.0,
-                    48.0,
-                    24.0,
-                    HUD_TEXT,
-                );
             }
 
             // the tree, over the canvas

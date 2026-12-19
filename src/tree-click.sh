@@ -17,7 +17,7 @@
 # TREE_SCROLL_ROWS rows a notch, kept between the top and the last row. A
 # left click on a folder folds or unfolds it; on a file, reports the file;
 # on the edit button (the last TREE_BUTTON_W pixels of the open page's row),
-# reports EditFile instead.
+# reports EditFile instead. The start page has no file, so no edit button.
 # Rows under a folded folder are hidden and take no space.
 
 v=$1
@@ -62,7 +62,8 @@ cat << EOF
     {
         let entry = &${!entries}[${v}rows[${v}row as usize]];
         let folded = ${!collapsed}.contains(&entry.path);
-        let on_button = ${!selected} == Some(entry.path.as_path())
+        let on_button = entry.path.as_path() != std::path::Path::new(START_PATH)
+            && ${!selected} == Some(entry.path.as_path())
             && ${v}mouse.x >= TREE_W - TREE_BUTTON_W;
         if entry.is_dir && folded {
             ${!collapsed}.retain(|path| path != &entry.path);

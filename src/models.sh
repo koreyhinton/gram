@@ -61,6 +61,16 @@ const TREE_SCROLL_ROWS: f32 = 3.0; // rows per wheel notch
 // in the editor
 const TREE_BUTTON_W: f32 = 40.0;
 const TREE_BUTTON_LABEL: &str = "edit";
+// the start page's place in the tree, above the folder's own rows. Not an
+// absolute path, so no file's path is ever equal to it.
+const START_PATH: &str = "Start";
+// when gram wasn't asked for a folder, how many the tree's scan looks in,
+// nearest first (tree-scan.sh): a home folder can hold tens of thousands
+const SCAN_FOLDERS_MAX: usize = 2000;
+// what gram new.svg opens when there's no such file (page-read.sh)
+const BLANK_PAGE: &str = r#"<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="750" height="750" viewBox="0,0,750,750">
+</svg>
+"#;
 const TREE_BG: Color = Color::new(0.97, 0.97, 0.98, 1.0);
 const TREE_BORDER: Color = Color::new(0.75, 0.77, 0.81, 1.0);
 const TREE_TEXT: Color = Color::new(0.15, 0.16, 0.18, 1.0);

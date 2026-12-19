@@ -68,12 +68,14 @@ The app has no text-editing widgets. Text editing goes to the user's editor, the
 
 ## Folder tree
 
-`gram <dir>` scans `<dir>` recursively for `.svg` files and shows a collapsible tree. `gram <file.svg>` opens the file's folder with the file open. This replaces the old web app's books, pages, add-page and clone. A new page is a new file in the selected folder, and clone copies a folder.
+`gram <dir>` scans `<dir>` recursively for `.svg` files and shows a collapsible tree. `gram <file.svg>` opens the file's folder with the file open. `gram new.svg`, with no such file, opens a blank page with unsaved changes, which Ctrl-S writes (`page-read.sh`); only the page gram was asked for may be missing. `gram` alone opens the current folder on the start page. This replaces the old web app's books, pages, add-page and clone. A new page is a new file in the selected folder, and clone copies a folder.
 
 - The tree lists folders before files, each by name ignoring case. Hidden entries, folders with no `.svg` inside, and symlinked folders are left out.
 - Each opened file is a `Page` in the `Workspace` (`src/models.sh`), kept while gram runs, so switching back finds it as it was left. Per-file state (canvas, selection, editor, unsaved changes) goes on the `Page`, never in globals.
 - Undo: each `Page` keeps a `History` of whole-`Doc` snapshots (`history-push.sh`, at most `UNDO_LIMIT`) and the page as last loaded or saved (`Page.saved`). **Every change to a page pushes a snapshot first** (a node edit with its map as one, a drawn line, a reload from the file), so any new step that changes a page must push too and test that it undoes. The exception is an arrow-key run: its presses on one selection share one snapshot (`History.nudge`), which any other push, undo or redo ends. A drag that moves the selection uses the same snapshot logic, ending any run at its start and its end, so a drag is one change of its own. Ctrl-Z / Ctrl-Y / Ctrl-Shift-Z step through it (`history-step.sh`), clear the selection and set `dirty` by comparing with `Page.saved`; Ctrl-A selects every shape (`select-all.sh`). Not while the editor is open, nor while a press is held on the canvas, when only Ctrl-S and the copies work (`ctrl-keys.sh`): a drag keeps its nodes by index.
 - A file that can't be read or parsed opens as a page showing the error, and gram keeps running.
+- The start page (`assets/start.svg`, built in) is a `Page` whose path is `START_PATH`, always the tree's first row. It can be changed but has no file: Ctrl-S only says so, it's never dirty, and it has no edit button. Anything new that writes a page's file must leave it out. Its nodes are CC0 (`assets/start-LICENSE.txt`).
+- The scan looks in every folder only for `gram <folder>`; otherwise it stops after the nearest `SCAN_FOLDERS_MAX` and says so, since `gram` and `gram new.svg` get typed in home folders.
 - The tree takes the mouse over its panel (`TREE_W`); the canvas takes it elsewhere (`canvas-press.sh`), off the page sheet too: the canvas has no edge.
 
 ## Native first

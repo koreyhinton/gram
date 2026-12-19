@@ -18,10 +18,16 @@ gram opens a folder of `.svg` diagrams as a tree, draws them natively, and hands
 
 ```bash
 ./build.sh                             # generates src/main.rs from src/*.sh
+cargo run                              # the start page, with nodes to copy
+cargo run -- new.svg                   # a new page; Ctrl-S makes the file
 cargo run -- docs                      # a folder: its .svg files as a tree
 cargo run -- docs/concave-fill.svg     # a file: its folder, with the file open
 cargo run -- docs/groups.svg           # nested <g> groups to try right-click on
 ```
+
+The start page is always the first row of the tree. Right-click one of its nodes, press Ctrl-C, click your own page and press Ctrl-V. The start page is in the public domain (CC0, `assets/start-LICENSE.txt`), so use its nodes in any diagram. It's never saved.
+
+`gram <folder>` searches the whole folder. With a file, or no argument, gram looks in the nearest 2,000 folders, and says so when there are more.
 
 Run `./build.sh` again after changing any `src/*.sh`. `src/main.rs` is generated: never edit it.
 
