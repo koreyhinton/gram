@@ -505,6 +505,9 @@ mutant bug "a rect's edit moves its label through points" src/map.sh \
 # text, so a click beside it took the label, not its box
 mutant bug "a label's box is 12 px a character" src/mouse-rects.sh \
     's/                max_x = x\.trunc() + width;/                max_x = x.trunc() + 12.0 * ${v}node.text.chars().count() as f32;/'
+# TDDTEST49 FIX: a box that fits the text, not one with room above and below it
+mutant bug "a text's box is taller than its text" src/mouse-rects.sh \
+    's/min_y = y\.trunc() - 17\.0;/min_y = y.trunc() - 24.0;/'
 # TDDTEST2 FTR (line mode) is the missing add-line.sh above
 mutant bug "a line's ends aren't rounded" src/add-line.sh \
     's/let \${v}at = \${!pos}\.round() + Vec2::ZERO;/let ${v}at = ${!pos} + Vec2::ZERO;/'
@@ -779,6 +782,10 @@ mutant bug "a press is a drag by world distance" src/rect-select-move.sh \
     's/ \* \${!zoom} > DRAG_PX/ > DRAG_PX/'
 mutant bug "a drag that comes back is a click" src/rect-select-move.sh \
     's/\${!drag} = \${!drag} || /${!drag} = /'
+# TDDTEST50 FIX: the old app clicked each shape it found, and the click on one
+# of two overlapping rects landed on the other
+mutant bug "a rect takes only one of two overlapping shapes" src/rect-select.sh \
+    's/^    \${v}inside\.sort_unstable();$/&\n    ${v}inside.dedup_by(|b, a| ${!doc}.nodes[*a].bounds.overlaps(\&${!doc}.nodes[*b].bounds));/'
 # TDDTEST38: a rect dragged backwards
 mutant bug "a rect works only from its top left corner" src/rect-select.sh \
     's/let \${v}min = \${!from}\.min(\${!to});/let ${v}min = ${!from};/; s/let \${v}max = \${!from}\.max(\${!to});/let ${v}max = ${!to};/'
@@ -798,6 +805,7 @@ mutant bug "a node's attributes are dropped at load" src/svg-load.sh \
 mutant bug "Shift + an arrow moves 1" src/arrow-delta.sh \
     's/let \${v}step = if \${!shift} { SHIFT_NUDGE } else { 1\.0 };/let ${v}step = 1.0;/'
 # gh-17: click-drag to move nodes
+# TDDTEST48 FIX: where the drag began decides, not what it crosses
 mutant bug "a drag on empty space moves the selection" src/move-start.sh \
     's/let mut \${!moving} = \${!hit}\.is_some() \&\& /let mut ${!moving} = /'
 mutant bug "a drag on a selected node selects just that node" src/move-start.sh \

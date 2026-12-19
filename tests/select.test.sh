@@ -1978,4 +1978,73 @@ fn tdd_47_a_drag_on_a_selected_inner_rect_moves_it() {
     assert_eq!((attr(&doc.nodes[1], "x"), attr(&doc.nodes[1], "y")), ("105", "262"));
     assert_eq!((attr(&doc.nodes[0], "x"), attr(&doc.nodes[0], "y")), ("54", "44"));
 }
+
+// ---- act.svg@78cb2bb, @faa10f3: drags from outside, text bounds ----
+
+// TDD TEST 48 - DRAGGING FROM OUTSIDE DESELECTS RECT (CT/37). The drag starts
+// beside the selected rect and crosses it: where it began decides, so the
+// rect stays put and is deselected.
+#[test]
+fn tdd_48_a_drag_from_outside_deselects_the_rect() {
+    let svg_text = SVG_EX;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let mut history = History::default();
+
+    let pos = vec2(412.0, 142.0);
+    ` ./hit-test.sh ${v}hit_ `
+    ` ./select.sh ${v}sel_ `
+    assert_eq!(selection.ids, vec![2]);
+
+    `move_drag 457.0 117.0 307.0 172.0`
+
+    assert!(!moving);
+    assert!(selection.ids.is_empty());
+    assert_eq!((attr(&doc.nodes[2], "x"), attr(&doc.nodes[2], "y")), ("325", "112"));
+}
+
+// TDD TEST 49 - BOUNDING CLICK-RECT FOR TEXT DIRECTLY SURROUNDS TEXT (CT/38).
+// A "?" placed by a click at (50, 262). The old box here was 9.7 px a
+// character; gram has the per-character widths that replaced it, and takes
+// the later form of the test, which allows them 5 px (gram-www's test/tdd.js).
+#[test]
+fn tdd_49_a_texts_click_box_fits_the_text() {
+    let svg_text = r#"<svg><text x="43" y="265" fill="black">?</text><text x="43" y="215" fill="black">ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz</text></svg>"#;
+    ` ./svg-load.sh ${v}load_ `
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+
+    let small = doc.nodes[0].bounds;
+    for (have, want) in [(small.x, 42.0), (small.right(), 52.0), (small.y, 252.0), (small.bottom(), 269.0)] {
+        assert!((have - want).abs() < 5.0, "{} isn't close to {}: {:?}", have, want, small);
+    }
+    // long text has no more room after it than the old fix gave it
+    let long = doc.nodes[1].bounds;
+    assert!(long.right() <= 43.0 + 9.7 * 52.0, "{:?}", long);
+}
+
+// TDD TEST 50 - DRAGGING FROM OUTSIDE LARGE SLIGHTLY OVERLAPPING SMALL RECT
+// SELECTS BOTH RECTS (CT/39)
+#[test]
+fn tdd_50_a_rect_select_takes_two_overlapping_rects() {
+    let mut doc = Doc::default();
+    let mut from: Option<Vec2> = None;
+    let radius = "0";
+    `drag ./add-rect.sh ${v}rect_ 106.0 94.0 245.0 116.0`
+    `drag ./add-rect.sh ${v}rect_ 106.0 115.0 401.0 656.0`
+    ` ./attr-nums.sh ${v}nums_ `
+    ` ./mouse-rects.sh ${v}rects_ `
+    ` ./spatial-index.sh ${v}index_ `
+    let mut selection = Selection::default();
+    let mut history = History::default();
+
+    `move_drag 0.0 0.0 750.0 750.0`
+
+    assert!(!moving);
+    // both, the small one last: it's the one Enter edits
+    assert_eq!(selection.ids, vec![1, 0]);
+}
 EOF
