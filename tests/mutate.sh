@@ -116,7 +116,7 @@ cd "${RN_DIR}" || exit 1
 pairing_check() {
     local test_name unpaired=0
     for test_name in $(grep -h -A1 '^#\[test\]' tests/*.test.sh | sed -n 's/^fn \([a-z0-9_]*\)().*/\1/p' | sort -u); do
-        if ! echo "$1" | grep -qx "${test_name}"; then
+        if ! grep -qx "${test_name}" <<< "$1"; then
             echo "UNPAIRED  ${test_name}: no mutant makes it fail"
             unpaired=$((unpaired + 1))
         fi
@@ -889,6 +889,8 @@ mutant bug "a corner dragged past the other gives a negative size" src/resize.sh
     's/(far - near)\.abs()\.max(1\.0)/(far - near)/'
 mutant bug "a resize grows from the size it has now" src/resize.sh \
     's/let start = \*\${!resize}\.start\.get_or_insert(\${v}now);/${!resize}.start = Some(${v}now); let start = ${v}now;/'
+mutant bug "a resize isn't by whole units" src/resize.sh \
+    's/let \${v}by = (\${!pos} - \${!from})\.round()/let ${v}by = (${!pos} - ${!from})/'
 mutant bug "a resize can't be undone" src/resize.sh \
     '/\.undo\.push(/d'
 mutant bug "a resized rect isn't selected" src/resize.sh \
